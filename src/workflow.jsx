@@ -2,14 +2,8 @@ import {prerequisiteGroups} from './workflow-order';
 import {blockedTask, dependencyIds, incompletePredecessors, isDependencyStatus, parentTaskIds, StatusPicker, statusColor, statusGroup, workflowOrder} from './status';
 import React, {useState} from 'react';
 import {zoneCode} from './time-zone';
-import {estimate, formatMinutes} from './data';
+import {demoProfiles, estimate, formatMinutes} from './data';
 
-export const demoProfiles = {
- Alex:{role:'Manager',zone:'Pacific',qualifiedAccounts:[]},
- Jordan:{role:'Team lead',zone:'Eastern',qualifiedAccounts:['Account A','Account C']},
- Morgan:{role:'PM',zone:'London',qualifiedAccounts:['Account B']},
- Taylor:{role:'Operator',zone:'India',qualifiedAccounts:['Account A']},
-};
 export const defaultActivityAccess = {'Manager':true,'PM':true,'Team lead':true,'Operator':false};
 
 export function bootstrapWorkflow(state) {

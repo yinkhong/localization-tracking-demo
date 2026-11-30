@@ -1,3 +1,10 @@
+export const demoProfiles = {
+ Alex:{role:'Manager',zone:'Pacific',qualifiedAccounts:[]},
+ Jordan:{role:'Team lead',zone:'Eastern',qualifiedAccounts:['Account A','Account C']},
+ Morgan:{role:'PM',zone:'London',qualifiedAccounts:['Account B']},
+ Taylor:{role:'Operator',zone:'India',qualifiedAccounts:['Account A']},
+};
+
 export const demoRequests = [
  {id:'RQ-1042',title:'Member handbook refresh',account:'Account A',files:12,due:'2026-11-25T01:00:00Z',forecast:'2026-11-25T02:20:00Z',status:'In progress',risk:'At risk',owner:'Alex',initialMinutes:552,types:['Formatting','QC']},
  {id:'RQ-1043',title:'Accessible welcome packet',account:'Account B',files:8,due:'2026-11-26T00:00:00Z',forecast:'2026-11-25T22:30:00Z',status:'In progress',risk:'On track',owner:'Morgan',initialMinutes:304,types:['Preflight','Formatting']},

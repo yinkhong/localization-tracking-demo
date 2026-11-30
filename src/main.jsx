@@ -1,8 +1,8 @@
-import React, {useEffect,useMemo,useState} from 'react';
+import React, {useEffect,useMemo,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {demoRequests,demoTasks,demoDefects,estimate,formatMinutes,operatorRanking,zones} from './data';
-import {audit, bootstrapTimeline, Metadata, patchRecord, ResourceTimeline, SessionList, TimelineAdmin, timelineRoles} from './timeline';
-import {ActivityLog, bulkWorkflowFields, bootstrapWorkflow, demoProfiles, FileKanban, FileWorkflows, InlineDue, TaskStatus, TaskTypePicker, withActivity, WorkflowIconAction, WorkflowOperator, ZonedInput} from './workflow';
+import {demoProfiles,demoRequests,demoTasks,demoDefects,estimate,formatMinutes,operatorRanking,zones} from './data';
+import {audit, bootstrapTimeline, Metadata, patchRecord, ResourceTimeline, SessionList, TimelineAdmin} from './timeline';
+import {ActivityLog, bulkWorkflowFields, bootstrapWorkflow, FileKanban, FileWorkflows, InlineDue, TaskStatus, TaskTypePicker, withActivity, WorkflowIconAction, WorkflowOperator, ZonedInput} from './workflow';
 import {blockedTask, bootstrapStatuses, dependencyError, dependencyIds, initialStatuses, parentTaskIds, resolveTasks, StatusAdmin, StatusPicker, statusColor, statusGroup, workflowOrder} from './status';
 import {DefectForm, RcaBody} from './rca';
 import {Acknowledgment, bootstrapDefects, defectAttribution, defectChanges, DefectPerformance, defectSeverities, defectStatuses, canEditDefect, RcaTimeline, ReviewSelect, reviewRoles} from './defect-review';
@@ -29,16 +29,21 @@ const palette={'In progress':'blue','Under review':'blue','Ready':'green','On tr
 const badge = name => <span className={'badge '+(palette[name]||'gray')}><i/>{name}</span>;
 const clock = n => [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');
 const defaultAccounts=['Account A','Account B','Account C'].map(id=>({id,label:id}));
-const dataKey='localization-workspace-v1';
-function load(){
+function load(dataKey){
  try{
   const value=JSON.parse(localStorage.getItem(dataKey));
   if(value?.requests&&value?.tasks&&value?.defects)return bootstrapDefects(bootstrapStatuses(bootstrapWorkflow(bootstrapTimeline({...value,teamGroups:normalizeTeamGroups(value.teamGroups??defaultTeamGroups)},false))));
  }catch{}
  return bootstrapDefects(bootstrapStatuses(bootstrapWorkflow(bootstrapTimeline({requests:demoRequests,tasks:demoTasks,defects:demoDefects,teamGroups:defaultTeamGroups,zone:'Pacific',active:null},true))));
 }
-function App(){
- const [state,setState]=useState(load),[view,setView]=useState(()=>state.profiles[state.profile].role==='Operator'?'My work':'Overview'),[record,setRecord]=useState(''),[query,setQuery]=useState(''),[filter,setFilter]=useState('All'),[dialog,setDialog]=useState(null),[notice,setNotice]=useState(''),[workflowError,setWorkflowError]=useState(''),[now,setNow]=useState(Date.now()),[mode,setMode]=useState('Table'),[projectTab,setProjectTab]=useState('Tasks'),[fileFocus,setFileFocus]=useState(null);
+function App({identity,onSignOut,signingOut}){
+ const dataKey='localization-staging-v1:'+identity.profile;
+ const [state,setState]=useState(()=>{
+  const saved=load(dataKey);
+  return {...saved,profile:identity.profile,profiles:{...saved.profiles,[identity.profile]:{
+   ...saved.profiles[identity.profile],role:identity.role,
+  }}};
+ }),[view,setView]=useState(()=>state.profiles[state.profile].role==='Operator'?'My work':'Overview'),[record,setRecord]=useState(''),[query,setQuery]=useState(''),[filter,setFilter]=useState('All'),[dialog,setDialog]=useState(null),[notice,setNotice]=useState(''),[workflowError,setWorkflowError]=useState(''),[now,setNow]=useState(Date.now()),[mode,setMode]=useState('Table'),[projectTab,setProjectTab]=useState('Tasks'),[fileFocus,setFileFocus]=useState(null);
  const {requests,tasks:allTasks,defects,timelineAccess,activityAccess,activeTimers,profile,profiles,workflowFiles,activity,statuses,requestStatuses,taskTypes=defaultTaskTypes,workflowOrders={},deletedTasks=[],teamGroups=defaultTeamGroups,accounts=defaultAccounts}=state;
  const {role,zone,autoFloatTaskTimer=true,qualifiedAccounts}=profiles[profile];
  const [qualificationPerson,setQualificationPerson]=useState(profile);
@@ -531,11 +536,9 @@ function App(){
  <div className="body">
  <header className="top"><nav className="crumb" aria-label="Breadcrumb"><ol>{trail.map(([label,page,id],index)=>
   <li key={page+id}>{index===trail.length-1?<span aria-current="page">{label}</span>:
-   <button type="button" className="link" onClick={()=>navigate(page,id)}>{label}</button>}</li>)}</ol></nav><div className="controls"><span className="demo-tag">Sample data</span><label>Profile <select value={profile} onChange={e=>{
- const name=e.target.value;setDialog(null);setState(s=>({...s,profile:name}));
- navigate(profiles[name].role==='Operator'?'My work':'Overview');
- }}>{Object.keys(demoProfiles).map(name=><option key={name}>{name}</option>)}</select></label>
- <label>Role <select value={role} onChange={e=>{const r=e.target.value;setDialog(null);changeProfilePreference({role:r});navigate(r==='Operator'?'My work':'Overview');}}>{timelineRoles.map(x=><option key={x}>{x}</option>)}</select></label><label>Time zone <select value={zone} onChange={e=>changeProfilePreference({zone:e.target.value})}>{Object.keys(zones).map(z=><option key={z} value={z}>{zoneCode(z,now)}</option>)}</select></label></div></header>
+   <button type="button" className="link" onClick={()=>navigate(page,id)}>{label}</button>}</li>)}</ol></nav><div className="controls"><span className="demo-tag">Staging · Sample data</span>
+ <span>{identity.profile} · {identity.role}</span>
+ <button type="button" className="secondary" disabled={signingOut} onClick={onSignOut}>Sign out</button><label>Time zone <select value={zone} onChange={e=>changeProfilePreference({zone:e.target.value})}>{Object.keys(zones).map(z=><option key={z} value={z}>{zoneCode(z,now)}</option>)}</select></label></div></header>
  <main>
  {dialog?.kind==='defect'?<>
   <div className="heading"><div><h1>{dialog.existing?'Edit RCA report':'New RCA report'}</h1></div></div>
@@ -605,6 +608,7 @@ function App(){
  </>}
  {view==='Planning'&&!canManage&&canSeeResources&&<ResourceTimeline workPlan={workPlan} active={timers} {...{tasks,now,zone,date,navigate,toInstant,statuses,typeLabel}} groups={teamGroups}/>}
  {view==='Profile'&&<>
+  <section className="panel"><div className="panel-header"><h2>Sign-in email</h2><span>{identity.email}</span></div></section>
   <section className="panel">
    <div className="panel-header"><h2>Account qualifications</h2></div>
    <div className="panel-header qualification-labels">
@@ -979,4 +983,71 @@ function RequestForm({save,taskTypes,accounts,accountEditor,zone='Pacific'}){
  <div className="actions"><button type="submit" className="primary">Create request</button></div>
  </form>;
 }
-createRoot(document.querySelector('#root')).render(<App/>);
+function SignIn(){
+ const [identity,setIdentity]=useState(null),[checking,setChecking]=useState(true);
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const sessionVersion=useRef(0);
+ useEffect(()=>{
+  const controller=new AbortController();
+  async function checkSession(){
+   const version=sessionVersion.current;
+   try{
+    const response=await fetch('/api/session',{signal:controller.signal});
+    if(version!==sessionVersion.current)return;
+    if(response.status===401){setIdentity(null);return;}
+    if(!response.ok)throw new Error('Session unavailable');
+    const current=await response.json();
+    if(version===sessionVersion.current)setIdentity(current);
+   }catch{
+    if(!controller.signal.aborted&&version===sessionVersion.current)setError('The sign-in service is unavailable. Try again shortly.');
+   }finally{
+    if(!controller.signal.aborted)setChecking(false);
+   }
+  }
+  checkSession();
+  const interval=setInterval(checkSession,60_000);
+  return ()=>{controller.abort();clearInterval(interval);};
+ },[]);
+ async function signIn(event){
+  event.preventDefault();
+  const form=event.currentTarget, fields=new FormData(form);
+  sessionVersion.current++;setBusy(true);setError('');
+  try{
+   const response=await fetch('/api/login',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({email:fields.get('email'),password:fields.get('password')}),
+   });
+   if(response.status===401){setError('The email or password is incorrect.');return;}
+   if(response.status===429){setError('Too many attempts. Try again in a minute.');return;}
+   if(!response.ok)throw new Error('Sign-in unavailable');
+   form.reset();
+   const current=await response.json();
+   sessionVersion.current++;setIdentity(current);
+  }catch{setError('The sign-in service is unavailable. Try again shortly.');}
+  finally{setBusy(false);}
+ }
+ async function signOut(){
+  sessionVersion.current++;setBusy(true);setError('');
+  try{
+   const response=await fetch('/api/logout',{method:'POST'});
+   if(!response.ok)throw new Error('Sign-out unavailable');
+   sessionVersion.current++;setIdentity(null);
+  }catch{setError('Sign-out failed. Try again.');}
+  finally{setBusy(false);}
+ }
+ if(identity)return <>{error&&<p className="error" role="alert">{error}</p>}
+  <App key={identity.profile} identity={identity} onSignOut={signOut} signingOut={busy}/>
+ </>;
+ return <main style={{maxWidth:'31rem',margin:'8vh auto 0'}}>
+  <div className="heading"><div><h1>Production Workspace</h1><p>Sign in to the staging tracker.</p></div></div>
+  <section className="panel" aria-label="Email sign-in" style={{padding:'1.5rem'}}>
+   {checking?<p role="status">Checking your session…</p>:<form onSubmit={signIn} style={{display:'grid',gap:'1rem'}}>
+    <label style={{display:'grid',gap:'.4rem'}}>Email<input name="email" type="email" autoComplete="username" required maxLength={254}/></label>
+    <label style={{display:'grid',gap:'.4rem'}}>Password<input name="password" type="password" autoComplete="current-password" required maxLength={128}/></label>
+    <button className="primary" type="submit" disabled={busy}>{busy?'Signing in…':'Sign in'}</button>
+   </form>}
+   {error&&<p className="error" role="alert">{error}</p>}
+  </section>
+ </main>;
+}
+createRoot(document.querySelector('#root')).render(<SignIn/>);
