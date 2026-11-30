@@ -1,25 +1,27 @@
-# Production Workspace demo
+# Production Workspace staging
 
-This is a React/Vite prototype using synthetic records and browser-local storage.
-It includes a delivery dashboard, request effort estimates, file tasks, operator ranking,
-an active timer with a guard against starting another timer, and related defect reports.
-Role selection demonstrates interface behavior. Sign-in, shared data, live capacity and
-forecast recalculation are outside this sample-data build.
+This branch tests email and password sign-in against the tracker’s sample profiles. The server assigns the profile and role after login. The tracker still uses synthetic records and browser-local changes, with separate browser storage for each profile. Use sample data only. Production use requires a shared database, server-side record permissions, and an account lifecycle for onboarding and recovery.
 
-## Try the deployment build
+## Run on a workstation
 
-Unzip Localization_Tracking_Cloudflare_Pages_Demo.zip, then open index.html to test it offline.
-To share a test link, upload that same ZIP with Cloudflare Pages Direct Upload. The ZIP has
-index.html at its root and requires no build settings, service keys, or environment variables.
+Use Node.js 24 or later. Install dependencies and build from this branch.
 
-## Edit the source
+```sh
+npm ci
+npm run build
+```
 
-From the extracted source directory, run npm ci and npm run dev. Run npm run build to build
-the dist folder. You can also upload dist to Cloudflare Pages. Keep the test on synthetic data.
+Provision a sign-in email for an existing sample profile. Available profiles are Alex (Manager), Jordan (Team lead), Morgan (PM), and Taylor (Operator). Choose a unique password of 12–128 characters. The following PowerShell 7 commands prompt without displaying the password.
 
-## Deploy to GitHub Pages
+```powershell
+$env:STAGING_PASSWORD = Read-Host 'Temporary staging password' -MaskInput
+try { node staging-server.mjs provision Taylor 'your-test-email@example.com' }
+finally { Remove-Item Env:STAGING_PASSWORD }
+node staging-server.mjs
+```
 
-Publish from the main branch using the /docs folder in Settings > Pages. The
-compiled demo is at docs/index.html. After editing the source, run npm run build
-and replace docs/index.html and docs/assets with the contents of dist. Keep
-docs/.nojekyll and commit the updated deployment files.
+Open http://127.0.0.1:4173 and sign in with that email. Repeating provisioning for a profile replaces its credentials and revokes its existing sessions. The server stores salted password hashes and session records in `.staging/auth.sqlite`. Set `AUTH_DB` to a private persistent path if needed.
+
+## Host staging on Azure
+
+Run the same server under a dedicated service account on the Azure VM. Put it behind an HTTPS reverse proxy on a separate staging hostname with company network access. Set `APP_ORIGIN` to that HTTPS origin and proxy to `127.0.0.1:4173` (or the configured `PORT`). The proxy should rate-limit login traffic as appropriate for the pilot. Keep the authentication database outside the public web root. This branch needs a running server. GitHub Pages is used by the existing static demo on `main`.
