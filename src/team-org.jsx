@@ -1,3 +1,4 @@
+import {ColumnFilter,KeywordInput,matchesKeyword} from './column-filters';
 import React, {useEffect,useRef,useState} from 'react';
 import {groups} from './timeline';
 import {normalizeTeamGroups,qualificationLevels,teamLabel,teamMembers,updateMemberships} from './team-memberships';
@@ -78,6 +79,8 @@ export function TeamOrg({groups,profiles,save,editable}){
 }
 
 function MemberList({people,profiles,groups,editable,chosen,searchMatches,onChoose,onEdit}){
+ const [roleQuery,setRoleQuery]=useState('');
+ const [assignmentQuery,setAssignmentQuery]=useState('');
  const [query,setQuery]=useState('');
  const [destination,setDestination]=useState('');
  const [qualification,setQualification]=useState('');
@@ -92,25 +95,29 @@ function MemberList({people,profiles,groups,editable,chosen,searchMatches,onChoo
  const filtered=people.filter(name=>{
   const assignments=assignmentsByPerson.get(name)??[];
   const matches=assignments.filter(group=>!scope||(scope.kind==='team'?group.team===scope.team:group.id===scope.id));
-  return searchMatches(name,query)&&(!scope||matches.length>0)&&
+  return searchMatches(name,query)&&matchesKeyword(profiles[name].role,roleQuery)&&
+   matchesKeyword(assignments.map(group=>teamLabel(group)+' '+levelFor(group,name)).join(' '),assignmentQuery)&&(!scope||matches.length>0)&&
    (!qualification||matches.some(group=>levelFor(group,name)===qualification));
  });
  const currentPage=Math.min(page,Math.max(0,Math.ceil(filtered.length/pageSize)-1));
  const visible=filtered.slice(currentPage*pageSize,(currentPage+1)*pageSize);
  return <>
-  <div className="team-filters">
-   <label>Find members<input type="search" value={query} placeholder="Name or email" onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
-   <label>Team or subteam<select value={destination} onChange={event=>{setDestination(event.target.value);setPage(0);}}>
-    <option value="">All teams</option>{ordered(groups).map(group=><option value={group.id} key={group.id}>{teamLabel(group)}</option>)}</select></label>
-   <label>Qualification<select value={qualification} onChange={event=>{setQualification(event.target.value);setPage(0);}}>
-    <option value="">All levels</option>{qualificationLevels.map(level=><option key={level}>{level}</option>)}</select></label>
-  </div>
   {editable&&selected.length>0&&<div className="team-selection">
    <strong>{selected.length} selected</strong><button className="primary" onClick={()=>onEdit(selected,'add')}>Assign selected</button>
    <button onClick={()=>onEdit(selected,'edit')}>Set qualification</button><button onClick={()=>setSelected([])}>Clear selection</button>
   </div>}
-  <div className="table-wrap"><table className="team-members-table"><thead><tr>{editable&&<th scope="col">Select</th>}<th scope="col">Member</th>
-   <th scope="col">Role</th><th scope="col">Assignments</th>{editable&&<th scope="col">Actions</th>}</tr></thead><tbody>
+  <div className="table-wrap"><table className="team-members-table"><thead><tr>{editable&&<th scope="col">Select</th>}<th scope="col">Member<ColumnFilter label="Member" active={query}>
+    <KeywordInput value={query} onChange={value=>{setQuery(value);setPage(0);}}/>
+   </ColumnFilter></th>
+   <th scope="col">Role<ColumnFilter label="Role" active={roleQuery}>
+    <KeywordInput value={roleQuery} onChange={value=>{setRoleQuery(value);setPage(0);}}/>
+   </ColumnFilter></th><th scope="col">Assignments<ColumnFilter label="Assignments" active={destination||qualification||assignmentQuery}>
+    <KeywordInput value={assignmentQuery} onChange={value=>{setAssignmentQuery(value);setPage(0);}}/>
+   <label>Team or subteam<select value={destination} onChange={event=>{setDestination(event.target.value);setPage(0);}}>
+    <option value="">All teams</option>{ordered(groups).map(group=><option value={group.id} key={group.id}>{teamLabel(group)}</option>)}</select></label>
+   <label>Qualification<select value={qualification} onChange={event=>{setQualification(event.target.value);setPage(0);}}>
+    <option value="">All levels</option>{qualificationLevels.map(level=><option key={level}>{level}</option>)}</select></label>
+   </ColumnFilter></th>{editable&&<th scope="col">Actions</th>}</tr></thead><tbody>
    {visible.map(name=><tr key={name}>
     {editable&&<td><input type="checkbox" aria-label={'Select '+name} checked={selected.includes(name)}
      onChange={event=>setSelected(current=>event.target.checked?[...current,name]:current.filter(person=>person!==name))}/></td>}
@@ -125,12 +132,17 @@ function MemberList({people,profiles,groups,editable,chosen,searchMatches,onChoo
 }
 
 function BranchRoster({group,groups,people,editable,leads,searchMatches,onAdd,onLead,onQualification,onRemove}){
+ const [assignment,setAssignment]=useState('');
+ const [qualification,setQualification]=useState('');
  const [query,setQuery]=useState('');
  const [page,setPage]=useState(0);
  const direct=new Set(group.members);
  const isTeam=group.kind==='team';
  const roster=isTeam?teamMembers(groups,group.team):group.members;
- const filtered=roster.filter(name=>searchMatches(name,query)).sort((a,b)=>a.localeCompare(b));
+ const subteamsFor=name=>isTeam?groups.filter(item=>item.team===group.team&&item.kind!=='team'&&item.members.includes(name)).map(item=>item.name):[];
+ const assignmentFor=name=>[direct.has(name)?'Direct':null,...subteamsFor(name)].filter(Boolean).join(', ');
+ const filtered=roster.filter(name=>searchMatches(name,query)&&matchesKeyword(assignmentFor(name),assignment)&&
+  matchesKeyword(direct.has(name)?levelFor(group,name):'See subteam',qualification)).sort((a,b)=>a.localeCompare(b));
  const currentPage=Math.min(page,Math.max(0,Math.ceil(filtered.length/pageSize)-1));
  return <section className="team-roster">
   <div className="team-assignment-title"><h3>{teamLabel(group)}</h3>{editable&&<button className="primary" onClick={onAdd}>Add members</button>}</div>
@@ -138,13 +150,13 @@ function BranchRoster({group,groups,people,editable,leads,searchMatches,onAdd,on
    {editable?<label>Team lead<select aria-label={teamLabel(group)+' team lead'} value={group.lead||''} onChange={event=>onLead(event.target.value)}>
     <option value="">Unassigned</option>{[...new Set([...leads,group.lead].filter(Boolean))].map(name=><option key={name}>{name}</option>)}
    </select></label>:<p>Team lead · {group.lead||'Unassigned'}</p>}
-   <label>Search roster<input type="search" value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
   </div>
-  <div className="table-wrap"><table className="team-members-table"><thead><tr><th scope="col">Member</th><th scope="col">Assignment</th>
-   <th scope="col">Qualification</th>{editable&&<th scope="col">Actions</th>}</tr></thead><tbody>
+  <div className="table-wrap"><table className="team-members-table"><thead><tr>{[['Member',query,setQuery],['Assignment',assignment,setAssignment],['Qualification',qualification,setQualification]].map(([label,value,setValue])=>
+    <th key={label} scope="col">{label}<ColumnFilter label={label} active={value}>
+     <KeywordInput value={value} onChange={next=>{setValue(next);setPage(0);}}/>
+    </ColumnFilter></th>)}{editable&&<th scope="col">Actions</th>}</tr></thead><tbody>
    {filtered.slice(currentPage*pageSize,(currentPage+1)*pageSize).map(name=>{
-    const subteams=isTeam?groups.filter(item=>item.team===group.team&&item.kind!=='team'&&item.members.includes(name)).map(item=>item.name):[];
-    return <tr key={name}><th scope="row">{name}</th><td>{[direct.has(name)?'Direct':null,...subteams].filter(Boolean).join(', ')}</td>
+    return <tr key={name}><th scope="row">{name}</th><td>{assignmentFor(name)}</td>
      <td>{direct.has(name)?(editable&&people.includes(name)?<Qualification value={levelFor(group,name)} label={name+' qualification'}
       change={level=>onQualification(name,level)}/>:levelFor(group,name)):'See subteam'}</td>
      {editable&&<td>{direct.has(name)&&<button aria-label={'Remove '+name+' from '+teamLabel(group)} onClick={()=>onRemove(name)}>Remove</button>}</td>}

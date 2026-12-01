@@ -447,3 +447,28 @@ button.team-event { border:1px solid #000; }
 .news-body { white-space:pre-wrap; overflow-wrap:anywhere; max-width:75ch; line-height:1.55; }
 .news-receipt,.news-log { font-size:.85rem; }
 .news-log { margin-top:12px; }
+
+.column-filter-trigger { display:inline-grid; place-items:center; vertical-align:middle; margin-inline-start:.35rem; padding:2px; border:0; background:transparent; color:var(--muted); }
+.column-filter-trigger:hover,.column-filter-trigger[data-active="true"] { color:var(--accent); background:#e8e8fc; }
+.column-filter-menu { position:fixed; inset:auto; margin:0; box-sizing:border-box; width:min(248px,calc(100vw - 16px)); max-height:min(360px,80vh); overflow:auto; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--paper); color:var(--nav); box-shadow:0 8px 24px #17203c25; text-align:left; white-space:normal; }
+.column-filter-menu:popover-open,.column-filter-menu label { display:grid; gap:6px; }
+.column-filter-menu:popover-open { gap:10px; }
+.column-filter-menu input,.column-filter-menu select { width:100%; min-width:0; box-sizing:border-box; }
+.column-filter-menu button { justify-self:start; }
+.column-filter-empty { caption-side:bottom; padding:16px; color:var(--muted); }
+tr[hidden] { display:none !important; }
+.news-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:12px; padding:0 18px 18px; align-items:start; }
+.news-card { border:1px solid var(--line); border-radius:12px; background:var(--paper); box-shadow:0 2px 6px #17203c0a; }
+.news-card summary { display:grid; grid-template-columns:1fr auto; align-items:start; gap:6px 10px; padding:14px; cursor:pointer; }
+.news-card summary::after { content:"+"; grid-column:2; grid-row:1; color:var(--accent); font-weight:700; }
+.news-card details[open] summary::after { content:"−"; }
+.news-card-title { font-weight:700; overflow-wrap:anywhere; }
+.news-card-account,.news-card-urgency,.news-card summary .news-meta { grid-column:1; }
+.news-card-account { font-size:.85rem; }
+.news-current { margin:0; padding:0 18px 16px; font-size:.85rem; color:var(--muted); }
+.news-post-content { padding:0 14px 14px; overflow-wrap:anywhere; }
+.news-archive-post .news-post-content { padding:8px 0; max-width:48rem; }
+.news-archive-post summary { cursor:pointer; font-weight:650; }
+.news-feed .rca-content img { max-width:100%; height:auto; display:block; }
+.news-editor-fields { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); }
+.news-form .editor-tools label { display:inline-flex; }

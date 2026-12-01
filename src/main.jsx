@@ -1,3 +1,4 @@
+import {FilterTable} from './column-filters';
 import React, {useEffect,useMemo,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {demoRequests,demoTasks,demoDefects,estimate,formatMinutes,operatorRanking,zones} from './data';
@@ -38,7 +39,7 @@ function load(){
  return bootstrapDefects(bootstrapStatuses(bootstrapWorkflow(bootstrapTimeline({requests:demoRequests,tasks:demoTasks,defects:demoDefects,teamGroups:defaultTeamGroups,zone:'Pacific',active:null},true))));
 }
 function App(){
- const [state,setState]=useState(load),[view,setView]=useState(()=>state.profiles[state.profile].role==='Operator'?'My work':'Overview'),[record,setRecord]=useState(''),[query,setQuery]=useState(''),[filter,setFilter]=useState('All'),[dialog,setDialog]=useState(null),[notice,setNotice]=useState(''),[workflowError,setWorkflowError]=useState(''),[now,setNow]=useState(Date.now()),[mode,setMode]=useState('Table'),[projectTab,setProjectTab]=useState('Tasks'),[fileFocus,setFileFocus]=useState(null);
+ const [state,setState]=useState(load),[view,setView]=useState(()=>state.profiles[state.profile].role==='Operator'?'My work':'Overview'),[record,setRecord]=useState(''),[dialog,setDialog]=useState(null),[notice,setNotice]=useState(''),[workflowError,setWorkflowError]=useState(''),[now,setNow]=useState(Date.now()),[mode,setMode]=useState('Table'),[projectTab,setProjectTab]=useState('Tasks'),[fileFocus,setFileFocus]=useState(null);
  const {requests,tasks:allTasks,defects,timelineAccess,activityAccess,activeTimers,profile,profiles,workflowFiles,activity,statuses,requestStatuses,taskTypes=defaultTaskTypes,workflowOrders={},deletedTasks=[],teamGroups=defaultTeamGroups,accounts=defaultAccounts}=state;
  const {role,zone,autoFloatTaskTimer=true,qualifiedAccounts}=profiles[profile];
  const [qualificationPerson,setQualificationPerson]=useState(profile);
@@ -91,7 +92,7 @@ function App(){
  const historyDate=value=>formatZoned(value,zone,{...displayTime,year:'numeric',month:'short',day:'numeric',second:'2-digit'});
  const date=value=>formatZoned(value,zone,{...displayTime,month:'short',day:'numeric'});
  const short=value=>formatZoned(value,zone,displayTime);
- const navigate=(next,id='')=>{setDialog(null);setWorkflowError('');setView(next);setRecord(id);setFilter('All');setQuery('');setProjectTab('Tasks');setFileFocus(null);window.scrollTo(0,0);};
+ const navigate=(next,id='')=>{setDialog(null);setWorkflowError('');setView(next);setRecord(id);setProjectTab('Tasks');setFileFocus(null);window.scrollTo(0,0);};
  useEffect(()=>{
   if(projectTab!=='Files & workflows'||!fileFocus)return;
   const workflow=document.getElementById('workflow-'+fileFocus);
@@ -453,10 +454,7 @@ function App(){
   });
   setNotice('Break recorded');
  }
- const search=(...vals)=>vals.join(' ').toLowerCase().includes(query.toLowerCase());
  const riskSummary = requests.filter(r=>r.risk==='At risk');
- const selectFilter = options => <select aria-label="Filter status" value={filter} onChange={e=>setFilter(e.target.value)}>{options.map(x=><option key={x}>{x}</option>)}</select>;
- const searchInput = placeholder => <input className="search" aria-label={placeholder} placeholder={placeholder} value={query} onChange={e=>setQuery(e.target.value)}/>;
  const tabs = (values,selected,onSelect) => <div className="segments">{values.map(v=><button key={v} aria-pressed={selected===v} className={selected===v?'selected':''} onClick={()=>onSelect(v)}>{v}</button>)}</div>;
  function taskAction(t){
   if(active?.id===t.id)return <button onClick={()=>stop()}>Pause</button>;
@@ -479,15 +477,15 @@ function App(){
     people,canManage,editable,changeTask,taskAction,statusBadge,statuses,date,zone,localValue,toInstant,addSubtask,canAddSubtask,suggestOperator}}/>;
  }
  function requestTable(items){
-  return <div className="table-wrap"><table><thead><tr><th>Request</th><th>Account</th><th>Due</th><th>Forecast</th><th>Status</th><th>Delivery risk</th></tr></thead><tbody>{items.map(r=><tr key={r.id}><td><button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><small>{r.id} · {r.files} files</small></td><td>{accountLabel(r.account)}</td><td>{date(r.due)}</td><td>{date(r.forecast)}</td><td>{statusBadge(r.status,requestStatuses)}</td><td>{badge(r.risk)}</td></tr>)}</tbody></table>{!items.length&&<div className="empty">No matching requests.</div>}</div>;
+  return <div className="table-wrap"><FilterTable><thead><tr><th>Request</th><th>Account</th><th>Due</th><th>Forecast</th><th>Status</th><th>Delivery risk</th></tr></thead><tbody>{items.map(r=><tr key={r.id}><td><button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><small>{r.id} · {r.files} files</small></td><td>{accountLabel(r.account)}</td><td>{date(r.due)}</td><td>{date(r.forecast)}</td><td>{statusBadge(r.status,requestStatuses)}</td><td>{badge(r.risk)}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No matching requests.</div>}</div>;
  }
  function taskTable(items){
-  return <div className="table-wrap"><table><thead><tr><th>File / operation</th><th>Assignee</th><th>Due</th><th title="Estimated effort">Est.</th><th title="Recorded work time">Recorded</th><th>Status</th><th>Action</th></tr></thead><tbody>{items.map(t=>{const e=estimate(requestOf(t.request)?.account,t.type,t.pages);return <tr key={t.id}><td><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><small>{t.parentTask?'Subtask · ':''}{typeLabel(t.type)} · {t.id}</small></td><td>{parents.has(t.id)?'Subtasks only':canManage&&view==='Planning'?
+  return <div className="table-wrap"><FilterTable><thead><tr><th>File / operation</th><th>Assignee</th><th>Due</th><th title="Estimated effort">Est.</th><th title="Recorded work time">Recorded</th><th>Status</th><th>Action</th></tr></thead><tbody>{items.map(t=>{const e=estimate(requestOf(t.request)?.account,t.type,t.pages);return <tr key={t.id}><td><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><small>{t.parentTask?'Subtask · ':''}{typeLabel(t.type)} · {t.id}</small></td><td>{parents.has(t.id)?'Subtasks only':canManage&&view==='Planning'?
   <WorkflowOperator task={t} {...{people,suggestOperator}} disabled={isRunning(t.id)} save={fields=>changeTask(t.id,fields)}/>:
-  t.person||'Unassigned'}</td><td>{date(t.due)}</td><td>{parents.has(t.id)?'—':formatMinutes(e.minutes)}{!parents.has(t.id)&&e.source==='Historical'&&<small>Historical</small>}</td><td className="recorded-effort">{t.workflowGroup?'—':recordedEffort(t)}</td><td>{statusBadge(t.status)}</td><td>{taskAction(t)}</td></tr>;})}</tbody></table>{!items.length&&<div className="empty">No matching tasks.</div>}</div>;
+  t.person||'Unassigned'}</td><td>{date(t.due)}</td><td>{parents.has(t.id)?'—':formatMinutes(e.minutes)}{!parents.has(t.id)&&e.source==='Historical'&&<small>Historical</small>}</td><td className="recorded-effort">{t.workflowGroup?'—':recordedEffort(t)}</td><td>{statusBadge(t.status)}</td><td>{taskAction(t)}</td></tr>;})}</tbody></FilterTable>{!items.length&&<div className="empty">No matching tasks.</div>}</div>;
  }
  function defectTable(items){
- return <div className="table-wrap"><table><thead><tr><th>Finding</th><th>Related request</th><th>Severity</th><th>Status</th></tr></thead><tbody>{items.map(d=><tr key={d.id}><td><button className="link record" onClick={()=>navigate('Defect',d.id)}>{d.title}</button><small>{d.id}</small></td><td><button className="link" onClick={()=>navigate('Request',d.request)}>{d.request}</button></td><td>{badge(d.severity)}</td><td>{badge(d.status)}</td></tr>)}</tbody></table>{!items.length&&<div className="empty">No findings to show.</div>}</div>;
+ return <div className="table-wrap"><FilterTable><thead><tr><th>Finding</th><th>Related request</th><th>Severity</th><th>Status</th></tr></thead><tbody>{items.map(d=><tr key={d.id}><td><button className="link record" onClick={()=>navigate('Defect',d.id)}>{d.title}</button><small>{d.id}</small></td><td><button className="link" onClick={()=>navigate('Request',d.request)}>{d.request}</button></td><td>{badge(d.severity)}</td><td>{badge(d.status)}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No findings to show.</div>}</div>;
  }
  const primaryNav=sections.filter(([name])=>name==='Productivity'?role==='Manager':
   canManage||['Requests','My work','Defects','News feed'].includes(name)||canSeeResources&&name==='Planning');
@@ -572,7 +570,7 @@ function App(){
  {view==='Productivity'&&role==='Manager'&&<Productivity workPlan={workPlan} tasks={allTasks} shifts={{...shiftDefaults,...shifts}} {...{timers,statuses,now,teamGroups,profiles,zone,toInstant,navigate,typeLabel,archivedFiles,timeOff,breakPlans,breakLogs,activeBreaks}}/>}
  {view==='Reporting'&&canManage&&<Reporting taskStatuses={statuses} {...{requests,tasks,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups,accountLabel}}/>}
  {view==='Overview'&&role==='Manager'&&<DefectPerformance records={defects} profiles={profiles} groups={teamGroups} accountLabel={accountLabel}/>}
- {view==='Requests'&&<section className="panel"><div className="panel-header filters">{searchInput('Search requests')}{selectFilter(['All','At risk','On track','Unscheduled'])}</div>{requestTable(requests.filter(r=>search(r.title,r.id,accountLabel(r.account))&&(filter==='All'||r.risk===filter)))}</section>}
+ {view==='Requests'&&<section className="panel">{requestTable(requests)}</section>}
  {view==='Request'&&req&&<><section className="panel summary"><div><small>Account</small>{canManage?<AccountPicker
   value={req.account} accounts={accounts} editor={accountEditor} onChange={account=>{
    if(account===req.account)return;
@@ -601,7 +599,7 @@ function App(){
  {canSeeResources&&<div className="planning-tabs">{tabs(['Dispatch','Team resources'],projectTab==='Team resources'?'Team resources':'Dispatch',setProjectTab)}</div>}
  {projectTab==='Team resources'&&canSeeResources ?
   <ResourceTimeline workPlan={workPlan} active={timers} {...{tasks,now,zone,date,navigate,toInstant,statuses,typeLabel}} groups={teamGroups}/> :
-  <section className="panel"><div className="panel-header filters">{searchInput('Search ready work')}{selectFilter(['All','Unassigned','Assigned'])}</div>{taskTable(tasks.filter(t=>!parents.has(t.id)&&phase(t.status)==='To-do'&&!taskBlocked(t)&&search(t.file,typeLabel(t.type),t.request)&&(filter==='All'||(filter==='Assigned')===Boolean(t.person))))}</section>}
+  <section className="panel">{taskTable(tasks.filter(t=>!parents.has(t.id)&&phase(t.status)==='To-do'&&!taskBlocked(t)))}</section>}
  </>}
  {view==='Planning'&&!canManage&&canSeeResources&&<ResourceTimeline workPlan={workPlan} active={timers} {...{tasks,now,zone,date,navigate,toInstant,statuses,typeLabel}} groups={teamGroups}/>}
  {view==='Profile'&&<>
@@ -659,9 +657,7 @@ function App(){
  </div></>}
  {view==='My work'&&<><Breaks plans={breakPlans[profile]??[]} running={activeBreak} floatControl={activeBreak&&floating.control} dailyBreaks={dailyBreaks}
   {...{zone,toInstant,date,now,clock}} book={bookBreak} start={startBreak} end={endBreak} remove={cancelBreak}/>
- <section className="panel"><div className="panel-header filters">{tabs(['Table','Cards'],mode,setMode)}{<select aria-label="Filter status" value={filter} onChange={e=>setFilter(e.target.value)}><option value="All">All statuses</option>
- {['To-do','In progress','Complete'].map(group=><optgroup key={group} label={group}>{statuses.filter(status=>status.group===group).map(status=>
-  <option key={status.id} value={status.id}>{status.label}</option>)}</optgroup>)}</select>}</div>{(()=>{const items=tasks.filter(t=>!parents.has(t.id)&&t.person===profile&&(filter==='All'||t.status===filter));return mode==='Table'?taskTable(items):<div className="task-cards">{items.map(t=><article key={t.id}><small>{typeLabel(t.type)} · {t.request}</small><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button>{statusBadge(t.status)}<p>{date(t.due)}</p>{taskAction(t)}</article>)}{!items.length&&<p className="empty">No matching tasks.</p>}</div>;})()}</section></>}
+ <section className="panel"><div className="panel-header filters">{tabs(['Table','Cards'],mode,setMode)}</div>{(()=>{const items=tasks.filter(t=>!parents.has(t.id)&&t.person===profile);return mode==='Table'?taskTable(items):<div className="task-cards">{items.map(t=><article key={t.id}><small>{typeLabel(t.type)} · {t.request}</small><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button>{statusBadge(t.status)}<p>{date(t.due)}</p>{taskAction(t)}</article>)}{!items.length&&<p className="empty">No matching tasks.</p>}</div>;})()}</section></>}
  {view==='Task'&&task&&(task.deletedAt!=null||archivedFiles.has(task.fileId))&&<section className="panel"><p className="note">{task.deletedAt!=null?'This task was deleted.':'This task belongs to a deleted file.'}</p>
   <button className="link" onClick={()=>navigate('Request',task.request)}>Open related request</button></section>}
  {view==='Task'&&task&&task.deletedAt==null&&!archivedFiles.has(task.fileId)&&<><section className="panel details"><div className="panel-header"><div>{(taskIsParent||!editable(task))&&statusBadge(task.status)} <button className="link" onClick={()=>navigate('Request',task.request)}>{task.request}</button></div><div className="workflow-actions">{taskAction(task)}{canManage&&<WorkflowIconAction icon="×" danger label={'Delete task '+task.id} onClick={()=>confirmTaskDeletion([task.id])}/>}</div></div>
@@ -690,7 +686,7 @@ function App(){
   onClick={()=>addSubtask(workflowFiles.find(file=>file.id===task.fileId),task)}/>}</div>
   {fileWorkflows(workflowFiles.filter(file=>file.id===task.fileId),requestOf(task.request),task.id)}</section>}
  <section className="panel"><div className="panel-header"><h2>Related defects</h2><button onClick={()=>setDialog({kind:'defect',request:task.request,task:task.id})}>New report</button></div>{defectTable(defects.filter(d=>d.task===task.id||d.relatedTasks?.includes(task.id)))}</section></>}
- {view==='Defects'&&<section className="panel"><div className="panel-header filters">{searchInput('Search defect reports')}{selectFilter(['All','Open','Under review','Closed'])}</div>{defectTable(defects.filter(d=>search(d.id,d.title,d.request)&&(filter==='All'||d.status===filter)))}</section>}
+ {view==='Defects'&&<section className="panel">{defectTable(defects)}</section>}
  {view==='Defect'&&defect&&<>
   <section className="panel rca-record">
    <div className="panel-header"><div>{badge(defect.severity)} {defectLocked&&<span className="badge gray">Locked</span>}</div>
@@ -841,7 +837,7 @@ function App(){
  <label>Page count<input name="pages" type="number" min="1" max="100000" placeholder="Optional"/></label>
  <div className="actions"><button type="submit" className="primary">{dialog.parent?'Add subtask':'Add task'}</button></div></form>}
  {dialog.kind==='timer'&&<><p>Pause or complete <strong>{activeTask?.file}</strong> before starting {dialog.target.file}.</p><div className="actions"><button onClick={()=>setDialog(null)}>Cancel</button><button className="primary" onClick={()=>stop()}>Pause current timer</button></div></>}
- {dialog.kind==='rank'&&(()=>{const t=dialog.task,account=requestOf(t.request)?.account,e=estimate(account,t.type,t.pages);return <><p>{t.file} · {accountLabel(account)} · {formatMinutes(e.minutes)} · Due {date(t.due)}</p><div className="table-wrap"><table><thead><tr><th>Operator</th><th>Account training</th><th>Free before due</th><th>Earliest start</th><th>Due fit</th><th></th></tr></thead><tbody>{operatorRanking(account,t.due,e.minutes,profiles).map(p=><tr key={p.name}><td>{p.name}</td><td>{badge(p.trained?'Trained':'Untrained')}</td><td>{formatMinutes(p.free)}</td><td>{p.free>0?short(p.start):'—'}</td><td>{badge(p.fits==null?'Unknown':p.fits?'Fits':'Does not fit')}</td><td><button onClick={()=>{changeTask(t.id,{person:p.name});setDialog(null);setNotice('Assigned to '+p.name);}}>Assign</button></td></tr>)}</tbody></table></div><p className="note">Sample calendars rank by account training, then free time before due, then earliest start.</p></>;})()}
+ {dialog.kind==='rank'&&(()=>{const t=dialog.task,account=requestOf(t.request)?.account,e=estimate(account,t.type,t.pages);return <><p>{t.file} · {accountLabel(account)} · {formatMinutes(e.minutes)} · Due {date(t.due)}</p><div className="table-wrap"><FilterTable><thead><tr><th>Operator</th><th>Account training</th><th>Free before due</th><th>Earliest start</th><th>Due fit</th><th></th></tr></thead><tbody>{operatorRanking(account,t.due,e.minutes,profiles).map(p=><tr key={p.name}><td>{p.name}</td><td>{badge(p.trained?'Trained':'Untrained')}</td><td>{formatMinutes(p.free)}</td><td>{p.free>0?short(p.start):'—'}</td><td>{badge(p.fits==null?'Unknown':p.fits?'Fits':'Does not fit')}</td><td><button onClick={()=>{changeTask(t.id,{person:p.name});setDialog(null);setNotice('Assigned to '+p.name);}}>Assign</button></td></tr>)}</tbody></FilterTable></div><p className="note">Sample calendars rank by account training, then free time before due, then earliest start.</p></>;})()}
 
  </div></div>}
  </div>;
@@ -973,7 +969,7 @@ function RequestForm({save,taskTypes,accounts,accountEditor,zone='Pacific'}){
  <label>Planned files<input type="number" min="1" max="10000" required value={files} onChange={e=>{const qty=Number(e.target.value);setFiles(qty);setCounts(c=>Object.fromEntries(Object.entries(c).map(([t,n])=>[t,n===null?null:Math.min(n,qty)])));}}/></label></div>
  <label>Target due<ZonedInput zone={zone} toInstant={toInstant} name="due" initial="2026-11-27T17:00" required/></label>
  <fieldset><legend>Task types</legend><div className="check-row">{taskTypes.map(({id:t,label})=><label key={t}><input type="checkbox" checked={t in counts} onChange={()=>setCounts(c=>{const next={...c};if(t in next)delete next[t];else next[t]=null;return next;})}/>{label}</label>)}</div></fieldset>
- <div className="table-wrap preview-table"><table><thead><tr><th>Task type</th><th>Files</th><th>Average / file</th><th>Effort</th></tr></thead><tbody>{rows.map(r=><tr key={r.type}><td>{taskTypes.find(type=>type.id===r.type)?.label??r.type}</td><td><input aria-label={r.type+' applicable files'} type="number" min="1" max={files} required value={r.qty} onChange={e=>setCounts(c=>({...c,[r.type]:Number(e.target.value)}))}/></td><td>{formatMinutes(r.minutes)}{r.samples&&<small>{r.samples} historical files</small>}</td><td>{formatMinutes(r.minutes===null?null:r.qty*r.minutes)}</td></tr>)}</tbody></table></div>
+ <div className="table-wrap preview-table"><FilterTable><thead><tr><th>Task type</th><th>Files</th><th>Average / file</th><th>Effort</th></tr></thead><tbody>{rows.map(r=><tr key={r.type}><td>{taskTypes.find(type=>type.id===r.type)?.label??r.type}</td><td><input aria-label={r.type+' applicable files'} type="number" min="1" max={files} required value={r.qty} onChange={e=>setCounts(c=>({...c,[r.type]:Number(e.target.value)}))}/></td><td>{formatMinutes(r.minutes)}{r.samples&&<small>{r.samples} historical files</small>}</td><td>{formatMinutes(r.minutes===null?null:r.qty*r.minutes)}</td></tr>)}</tbody></FilterTable></div>
  <div className="note"><strong>{partial?'Known subtotal':'Estimated active effort'}: {formatMinutes(sum)}</strong><br/>{partial?'Some task types have no matching history.':'Forecast finish depends on calendars and dependencies.'}</div>
  {error&&<p className="error" role="alert">{error}</p>}
  <div className="actions"><button type="submit" className="primary">Create request</button></div>

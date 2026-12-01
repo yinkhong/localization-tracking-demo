@@ -13,7 +13,7 @@ const allowedTags = new Set(['B','STRONG','I','EM','U','BR','P','DIV','UL','OL',
 const maxImages = 5;
 const maxImageBytes = 500000;
 
-export function cleanRca(markup='') {
+export function cleanRca(markup='',imageLabel='Incident evidence') {
  const input=document.createElement('template');
  input.innerHTML=markup;
  const output=document.createElement('div');
@@ -26,7 +26,7 @@ export function cleanRca(markup='') {
    if(imageData.test(src??'')){
     const image=document.createElement('img');
     image.src=src;
-    image.alt=(source.getAttribute('alt')||'Incident evidence').slice(0,160);
+    image.alt=(source.getAttribute('alt')||imageLabel).slice(0,160);
     target.append(image);
    }
    return;
@@ -85,18 +85,11 @@ function readImage(file){
  });
 }
 
-export function DefectForm({requests,tasks,config,save,cancel,reviewers,canReview,typeLabel=id=>id,accountLabel=id=>id,teamGroups}) {
- const initial=config.existing;
- const [request,setRequest]=useState(initial?.request||config.request||requests[0]?.id||'');
- const [task,setTask]=useState(initial?.task||config.task||'');
- const [relatedTasks,setRelatedTasks]=useState(initial?.relatedTasks??[]);
+export function useRichEditors(original,imageLabel='Incident evidence'){
  const [error,setError]=useState('');
  const [pending,setPending]=useState(false);
- const linked=request===initial?.request&&task===initial?.task?initial:defectAttribution(request,task,requests,tasks,teamGroups);
- const reviewerOptions=current=>[...new Set(['',...reviewers,current||''])];
  const editors=useRef({});
  const selections=useRef({});
- const [original]=useState(()=>Object.fromEntries(rcaSections.map(([key])=>[key,rcaMarkup(initial,key)])));
  const refs=useRef(Object.fromEntries(rcaSections.map(([key])=>[key,node=>{
   editors.current[key]=node;
   if(node)node.innerHTML=original[key];
@@ -131,7 +124,7 @@ export function DefectForm({requests,tasks,config,save,cancel,reviewers,canRevie
    const images=await Promise.all(files.map(async file=>{
     const src=await readImage(file);
     if(!imageData.test(src))throw new Error('Invalid image');
-    const image=document.createElement('img');image.src=src;image.alt=file.name||'Incident evidence';
+    const image=document.createElement('img');image.src=src;image.alt=file.name||imageLabel;
     return image.outerHTML;
    }));
    if(editors.current[key])edit(key,'insertHTML',images.join('<br>')+'<br>');
@@ -139,6 +132,35 @@ export function DefectForm({requests,tasks,config,save,cancel,reviewers,canRevie
   }catch{setError('The image could not be inserted.');}
   finally{setPending(false);}
  }
+ return {editors,refs,edit,remember,insertImages,error,setError,pending};
+}
+
+export function RichEditor({keyName:key,label,editor}){
+ const {refs,edit,remember,insertImages,pending}=editor;
+ return    <div className="editor">
+    <div className="editor-tools">{[['Bold','bold'],['Italic','italic'],['List','insertUnorderedList']].map(([name,command])=>
+     <button type="button" key={command} onMouseDown={e=>e.preventDefault()} onClick={()=>edit(key,command)}>{name}</button>)}
+     <label className="insert-image">Insert image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple
+      aria-label={'Insert image in '+label} disabled={pending} onChange={e=>{insertImages(key,[...e.target.files]);e.target.value='';}}/></label>
+    </div>
+    <div className="rca-content" contentEditable suppressContentEditableWarning role="textbox" aria-label={label} aria-multiline="true"
+     ref={refs.current[key]} onKeyUp={()=>remember(key)} onMouseUp={()=>remember(key)} onBlur={()=>remember(key)}
+     onDrop={e=>{e.preventDefault();insertImages(key,[...e.dataTransfer.files]);}}
+     onPaste={e=>{e.preventDefault();const files=[...e.clipboardData.files];if(files.length)insertImages(key,files);
+      else document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));}}/>
+   </div>;
+}
+
+export function DefectForm({requests,tasks,config,save,cancel,reviewers,canReview,typeLabel=id=>id,accountLabel=id=>id,teamGroups}) {
+ const initial=config.existing;
+ const [request,setRequest]=useState(initial?.request||config.request||requests[0]?.id||'');
+ const [task,setTask]=useState(initial?.task||config.task||'');
+ const [relatedTasks,setRelatedTasks]=useState(initial?.relatedTasks??[]);
+ const linked=request===initial?.request&&task===initial?.task?initial:defectAttribution(request,task,requests,tasks,teamGroups);
+ const reviewerOptions=current=>[...new Set(['',...reviewers,current||''])];
+ const [original]=useState(()=>Object.fromEntries(rcaSections.map(([key])=>[key,rcaMarkup(initial,key)])));
+ const editor=useRichEditors(original);
+ const {editors,error,setError,pending}=editor;
  return <form className="panel rca-form" onSubmit={event=>{
   event.preventDefault();
   if(pending)return;
@@ -177,18 +199,7 @@ export function DefectForm({requests,tasks,config,save,cancel,reviewers,canRevie
    </label>)}</div>
   </details>}
   {rcaSections.map(([key,label])=><section key={key}><h2>{label}</h2>
-   <div className="editor">
-    <div className="editor-tools">{[['Bold','bold'],['Italic','italic'],['List','insertUnorderedList']].map(([name,command])=>
-     <button type="button" key={command} onMouseDown={e=>e.preventDefault()} onClick={()=>edit(key,command)}>{name}</button>)}
-     <label className="insert-image">Insert image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple
-      aria-label={'Insert image in '+label} disabled={pending} onChange={e=>{insertImages(key,[...e.target.files]);e.target.value='';}}/></label>
-    </div>
-    <div className="rca-content" contentEditable suppressContentEditableWarning role="textbox" aria-label={label} aria-multiline="true"
-     ref={refs.current[key]} onKeyUp={()=>remember(key)} onMouseUp={()=>remember(key)} onBlur={()=>remember(key)}
-     onDrop={e=>{e.preventDefault();insertImages(key,[...e.dataTransfer.files]);}}
-     onPaste={e=>{e.preventDefault();const files=[...e.clipboardData.files];if(files.length)insertImages(key,files);
-      else document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));}}/>
-   </div></section>)}
+   <RichEditor {...{keyName:key,label,editor}}/></section>)}
   {error&&<p className="error" role="alert">{error}</p>}
   <div className="actions"><button type="button" onClick={cancel}>Cancel</button><button className="primary" disabled={pending}>Save RCA report</button></div>
  </form>;

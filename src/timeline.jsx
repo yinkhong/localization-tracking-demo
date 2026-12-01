@@ -1,3 +1,4 @@
+import {FilterTable} from './column-filters';
 import {scheduleLabel} from './auto-schedule';
 import React, {useState} from 'react';
 import {zones} from './data';
@@ -73,14 +74,14 @@ export function taskSessions(task, active) {
 export function SessionList({task, active, date, clock, now,children}) {
  const sessions = taskSessions(task, active);
  return <section className="panel"><div className="panel-header"><h2>Work sessions</h2></div>
-  {sessions.length ? <div className="table-wrap"><table>
+  {sessions.length ? <div className="table-wrap"><FilterTable>
    <thead><tr><th>Operator</th><th>Start</th><th>End</th><th>Active time</th></tr></thead>
    <tbody>{sessions.map((item, index) => <tr key={index}>
     <td>{item.operator || '—'}{item.correction&&<small>Corrected by {item.correction.actor} · {date(item.correction.at)} · {item.correction.reason}</small>}</td><td>{date(item.startedAt)}<small>{item.openedWith}</small></td>
     <td>{item.endedAt ? date(item.endedAt) : '—'}<small>{item.closedWith || 'Running'}</small></td>
     <td>{clock(Math.max(0, Math.floor(((item.endedAt ?? now) - item.startedAt) / 1000)))}</td>
    </tr>)}</tbody>
-  </table></div> : <p className="empty">No timed sessions recorded.</p>}
+  </FilterTable></div> : <p className="empty">No timed sessions recorded.</p>}
   {children}
  </section>;
 }
@@ -128,7 +129,7 @@ export function ResourceTimeline({tasks, active, now, zone, date, navigate, toIn
     <button onClick={()=>setDay(localDay(Date.now(), zone))}>Today</button></div></div>
   <div className="timeline-legend">{[['Scheduled','planned'],['Fixed overlap','scheduled-conflict'],['Paused session','worked'],['Completed session','complete'],['Running','running']].filter(([label])=>label).map(([label,style])=><span key={style}><i className={style}/>{label}</span>)}</div>
   {person&&<div className="profile-scheduled-work"><h3>Scheduled work</h3>
-   {schedule.some(item=>item.operator===person&&item.start<dayEnd&&item.end>dayStart)?<div className="table-wrap"><table>
+   {schedule.some(item=>item.operator===person&&item.start<dayEnd&&item.end>dayStart)?<div className="table-wrap"><FilterTable>
     <thead><tr><th>Task</th><th>Start</th><th>End</th><th>Schedule</th></tr></thead>
     <tbody>{schedule.filter(item=>item.operator===person&&item.start<dayEnd&&item.end>dayStart).map(item=><tr key={item.task.id+'-'+item.start}>
      <td><button type="button" className="link" onClick={()=>navigate('Task',item.task.id)}>{item.task.file}</button>
@@ -137,7 +138,7 @@ export function ResourceTimeline({tasks, active, now, zone, date, navigate, toIn
      <td>{scheduleLabel(item.source)}
       {item.conflict&&<small className="error">Overlaps another fixed booking</small>}</td>
     </tr>)}</tbody>
-   </table></div>:<p className="empty">No tasks scheduled for this day.</p>}
+   </FilterTable></div>:<p className="empty">No tasks scheduled for this day.</p>}
    {workPlan?.issues.some(item=>item.task.person===person)&&<details className="schedule-notes"><summary>Scheduling notes</summary>
     <ul>{workPlan.issues.filter(item=>item.task.person===person).map(({task,reason})=><li key={task.id+reason}>
      <button type="button" className="link" onClick={()=>navigate('Task',task.id)}>{task.file} · {typeLabel(task.type)}</button> <span>{reason}</span></li>)}</ul>

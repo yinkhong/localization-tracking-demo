@@ -1,3 +1,4 @@
+import {FilterTable} from './column-filters';
 import React, {useState} from 'react';
 import {ZonedInput} from './workflow';
 
@@ -60,12 +61,12 @@ export function Breaks({plans,dailyBreaks,running,floatControl,zone,toInstant,da
     <button className="primary">Save booking</button>
    </div>
   </form>}
-  {plans.length>0&&<details open><summary>Break bookings ({plans.length})</summary><div className="table-wrap"><table>
+  {plans.length>0&&<details open><summary>Break bookings ({plans.length})</summary><div className="table-wrap"><FilterTable>
    <thead><tr><th>Planned start</th><th>Planned end</th><th>Actions</th></tr></thead>
    <tbody>{[...plans].sort((a,b)=>a.start-b.start).map(item=><tr key={item.id}><td>{date(item.start)}</td><td>{date(item.end)}</td>
     <td>{!item.used&&!running&&<button onClick={()=>start(item.id)}>Start this break</button>} {!item.used&&running?.booking!==item.id&&
      <button onClick={()=>remove(item.id)}>Cancel booking</button>}{item.used&&'Recorded'}</td></tr>)}</tbody>
-  </table></div></details>}
+  </FilterTable></div></details>}
   <TodayBreaks {...{dailyBreaks,date,clock}}/>
  </section>;
 }
@@ -74,10 +75,10 @@ export function TodayBreaks({dailyBreaks:{entries,seconds},date,clock,expanded})
  return <div className="today-breaks">
   <div className="today-breaks-heading"><h2>Recorded breaks today</h2>
    <div><span>Total break time</span> <strong>{clock(seconds)}</strong></div></div>
-  {entries.length>0?<details open={expanded}><summary>Break sessions ({entries.length})</summary><div className="table-wrap"><table>
+  {entries.length>0?<details open={expanded}><summary>Break sessions ({entries.length})</summary><div className="table-wrap"><FilterTable>
    <thead><tr><th>Start</th><th>End</th><th>Duration today</th></tr></thead>
    <tbody>{entries.map(item=><tr key={item.id}><td>{date(item.start)}</td><td>{date(item.end)}</td>
     <td>{clock(Math.floor((item.end-item.start)/1000))}</td></tr>)}</tbody>
-  </table></div></details>:<p>No breaks recorded today.</p>}
+  </FilterTable></div></details>:<p>No breaks recorded today.</p>}
  </div>;
 }

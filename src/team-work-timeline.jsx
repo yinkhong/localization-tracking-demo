@@ -1,3 +1,4 @@
+import {FilterTable} from './column-filters';
 import React, {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {zones} from './data';
 import {formatZoned} from './time-zone';
@@ -211,13 +212,13 @@ function TimelineDetails({rows,shifts,absences,from,through,zone,typeLabel,navig
   .sort((a,b)=>a.start-b.start);
  return <div className="timeline-details">
   <h3>{calendar(from,zone)} details</h3>
-  {items.length?<div className="table-wrap"><table><thead><tr><th>Type</th><th>Time</th><th>Task or availability</th></tr></thead>
+  {items.length?<div className="table-wrap"><FilterTable><thead><tr><th>Type</th><th>Time</th><th>Task or availability</th></tr></thead>
    <tbody>{items.map((item,index)=><tr key={index}><td>{kinds[item.kind]}</td>
     <td>{times(Math.max(from,item.start),Math.min(through,item.end))}</td>
     <td>{item.task&&!archivedFiles.has(item.task.fileId)?
      <button className="link" onClick={()=>navigate('Task',item.task.id)}>{typeLabel(item.task.type)} · {item.task.file} · {item.task.id}</button>:
      item.task?typeLabel(item.task.type)+' · '+item.task.file:item.detail??(item.kind==='shift'?'Working hours':kinds[item.kind])}
-     {item.task&&item.detail&&<small>{item.detail}</small>}</td></tr>)}</tbody></table></div>:
+     {item.task&&item.detail&&<small>{item.detail}</small>}</td></tr>)}</tbody></FilterTable></div>:
    <p className="empty">No shifts or tasks on this day.</p>}
  </div>;
 }

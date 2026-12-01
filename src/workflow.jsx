@@ -1,3 +1,4 @@
+import {FilterTable} from './column-filters';
 import {prerequisiteGroups} from './workflow-order';
 import {blockedTask, dependencyIds, incompletePredecessors, isDependencyStatus, parentTaskIds, StatusPicker, statusColor, statusGroup, workflowOrder} from './status';
 import React, {useState} from 'react';
@@ -147,14 +148,14 @@ export function ActivityLog({entries,date}) {
  return <section className="panel activity"><div className="panel-header"><h2>Activity log</h2>
   <label>User <select value={actor} onChange={e=>setActor(e.target.value)}>
    {['All users',...actors].map(name=><option key={name}>{name}</option>)}</select></label></div>
-  {visible.length?<div className="table-wrap"><table>
+  {visible.length?<div className="table-wrap"><FilterTable>
    <thead><tr><th>When</th><th>User</th><th>Action</th><th>Record</th><th>Field</th><th>Previous value</th><th>New value</th></tr></thead>
    <tbody>{visible.flatMap((entry,index)=>entry.changes.map(({key,from,to},line)=><tr key={index+'-'+line}>
     {line===0&&<><td rowSpan={entry.changes.length}>{date(entry.timestamp)}</td><td rowSpan={entry.changes.length}>{entry.actor}</td>
      <td rowSpan={entry.changes.length}>{entry.action}</td><td rowSpan={entry.changes.length}>{entry.label}<small>{entry.recordName} · {entry.recordId}</small></td></>}
     <td>{fieldNames[key]}</td><td>{activityValue(key,from,date)}</td><td>{activityValue(key,to,date)}</td>
    </tr>))}</tbody>
-  </table></div>:<p className="empty">No matching activity recorded.</p>}
+  </FilterTable></div>:<p className="empty">No matching activity recorded.</p>}
  </section>;
 }
 
@@ -269,6 +270,7 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
  const [drag,setDrag]=useState(null);
  const [target,setTarget]=useState(null);
  const [selection,setSelection]=useState(()=>new Set());
+ const [shownRows,setShownRows]=useState({});
  function select(ids,checked){
   setSelection(current=>{
    const next=new Set(current);
@@ -304,7 +306,7 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
   const orderedRows=workflowOrder(items,orders[file.id]);
   const rows=parentId?orderedRows.filter(task=>task.parentTask===parentId):orderedRows;
   const {segments,lanes}=prerequisiteGroups(rows);
-  const ids=rows.filter(task=>!task.workflowGroup).map(task=>task.id);
+  const ids=(shownRows[file.id]??rows.map(task=>task.id)).filter(id=>items.some(task=>task.id===id&&!task.workflowGroup));
   const selected=ids.filter(id=>selection.has(id));
   const allSelected=ids.length>0&&selected.length===ids.length;
   const byId=new Map(tasks.map(task=>[task.id,task]));
@@ -321,7 +323,10 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
     {canManage&&<button type="button" className="file-delete file-danger" aria-label={'Delete file '+file.name}
      onClick={event=>{event.preventDefault();event.stopPropagation();deleteFile(file);}}>Delete</button>}
    </summary>
-   {rows.length?<div className="table-wrap"><table className="workflow-table" style={{'--prerequisite-gutter':lanes*9+'px'}}>
+   {rows.length?<div className="table-wrap"><FilterTable onVisibleRows={visible=>setShownRows(current=>{
+    const previous=current[file.id];
+    return previous?.length===visible.length&&previous.every((id,index)=>id===visible[index])?current:{...current,[file.id]:visible};
+   })} className="workflow-table" style={{'--prerequisite-gutter':lanes*9+'px'}}>
     <thead><tr>{canManage&&<th className="workflow-selection" aria-label="Selection"><label>
      <input type="checkbox" aria-label={'Select all tasks for '+file.name} checked={allSelected} data-visible={selected.length>0}
       ref={input=>{if(input)input.indeterminate=selected.length>0&&!allSelected;}}
@@ -345,7 +350,7 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
      const siblings=rows.filter(row=>(row.parentTask||null)===(task.parentTask||null));
      const index=siblings.indexOf(task);
      const checked=selection.has(task.id);
-     return <tr key={task.id} data-selected={canManage&&checked} className={(task.workflowGroup?'workflow-group-row ':'')+(task.parentTask?'workflow-subtask ':'')+(targetMode?'drag-'+targetMode:'')}
+     return <tr key={task.id} data-filter-row-id={task.id} data-selected={canManage&&checked} className={(task.workflowGroup?'workflow-group-row ':'')+(task.parentTask?'workflow-subtask ':'')+(targetMode?'drag-'+targetMode:'')}
       onDragOver={event=>{if(drag?.file===file.id&&drag.id!==task.id){event.preventDefault();const mode=placement(event);if(target?.id!==task.id||target.mode!==mode)setTarget({id:task.id,mode});}}}
       onDrop={event=>drop(file,event,task.id)}>
       {canManage&&<td className="workflow-selection">{!task.workflowGroup&&<label>
@@ -396,7 +401,7 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
        {canManage&&!task.workflowGroup&&<WorkflowIconAction icon="×" danger label={'Delete task '+task.id} onClick={()=>deleteTasks([task.id])}/>}</div></td>
      </tr>;
     })}</tbody>
-   </table></div>:<p className="empty">{parentId?'No subtasks yet.':'No operations in this workflow yet.'}</p>}
+   </FilterTable></div>:<p className="empty">{parentId?'No subtasks yet.':'No operations in this workflow yet.'}</p>}
    {canManage&&drag?.file===file.id&&<div className="root-drop" onDragOver={event=>event.preventDefault()}
     onDrop={event=>drop(file,event,null,'root')}>Drop here to make a top-level task</div>}
    {canManage&&!parentId&&<div className="workflow-footer"><button onClick={()=>addTask(file)}>＋ Add task</button></div>}

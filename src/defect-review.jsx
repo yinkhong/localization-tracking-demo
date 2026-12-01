@@ -1,3 +1,4 @@
+import {FilterTable} from './column-filters';
 import React, {useState} from 'react';
 import {groups} from './timeline';
 
@@ -155,10 +156,10 @@ export function DefectPerformance({records,profiles,groups:roster=groups,account
     <label>Team<ReviewSelect label="Filter RCA by team" values={['All teams',...teams]} value={team} onChange={setTeam}/></label>
     <label>Account<ReviewSelect label="Filter RCA by account" values={['All accounts',...accounts]} value={account} onChange={setAccount} labelValue={id=>id==='All accounts'?id:accountLabel(id)}/></label>
    </div></div>
-  {counts.size>0?<div className="table-wrap"><table><thead><tr><th>{dimension}</th><th>Reports</th><th>Open</th><th>Critical</th><th>Acknowledged</th></tr></thead>
+  {counts.size>0?<div className="table-wrap"><FilterTable><thead><tr><th data-filter-label={dimension}>{dimension}</th><th>Reports</th><th>Open</th><th>Critical</th><th>Acknowledged</th></tr></thead>
    <tbody>{[...counts.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([name,values])=><tr key={name}><th scope="row">{dimension==='Account'?accountLabel(name):name}</th>
     <td className="defect-bar-cell"><span>{values.total}</span><span className="defect-bar" aria-hidden="true"><i style={{width:values.total/max*100+'%'}}/></span></td>
-    <td>{values.open}</td><td>{values.critical}</td><td>{values.acknowledged}</td></tr>)}</tbody></table></div>:
+    <td>{values.open}</td><td>{values.critical}</td><td>{values.acknowledged}</td></tr>)}</tbody></FilterTable></div>:
    <p className="empty">No reports match these filters.</p>}
  </section>;
 }

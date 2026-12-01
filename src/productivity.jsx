@@ -1,3 +1,4 @@
+import {FilterTable} from './column-filters';
 import {scheduleLabel} from './auto-schedule';
 import React, {useState} from 'react';
 import {formatMinutes,zones} from './data';
@@ -139,7 +140,7 @@ export function Productivity({workPlan,tasks,timers,statuses,now,teamGroups,prof
    <p className="productivity-note">Utilization is tracked work within shift hours divided by shift capacity. Scheduled load uses open tasks with a saved schedule. Cancelled tasks are excluded.</p>
   </section>
   <section className="panel"><div className="panel-header"><h2>Productivity charts</h2></div>
-   <div className="table-wrap"><table className="productivity-chart"><thead><tr><th scope="col">Team or member</th>
+   <div className="table-wrap"><FilterTable className="productivity-chart"><thead><tr><th scope="col">Team or member</th>
     <th scope="col">Completed tasks</th><th scope="col">Scheduled tasks</th><th scope="col">Worked time</th>
     <th scope="col">Shift capacity</th><th scope="col">Utilization</th><th scope="col">Scheduled load</th></tr></thead>
     {[['Teams',teamRows],['Members',individuals]].map(([label,rows])=><tbody key={label}><tr><th colSpan="7" scope="rowgroup">{label}</th></tr>
@@ -149,7 +150,7 @@ export function Productivity({workPlan,tasks,timers,statuses,now,teamGroups,prof
       {['used','planned'].map(kind=><td key={kind}><ChartBar label={kind==='used'?'Utilization':'Scheduled load'}
        value={row[kind]} max={row.capacity} text={percentage(row[kind],row.capacity)}/></td>)}
      </tr>)}</tbody>)}
-   </table></div>
+   </FilterTable></div>
   </section>
   <TeamWorkTimeline {...{day,people,team,teamGroups,events,shifts,timeOff,zone,now,toInstant,typeLabel,navigate,archivedFiles}}/>
  </>;

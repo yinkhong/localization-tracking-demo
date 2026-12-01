@@ -1,3 +1,4 @@
+import {ColumnFilter,KeywordInput,matchesKeyword} from './column-filters';
 import React, {useState} from 'react';
 import {estimate, formatMinutes, zones} from './data';
 import {parentTaskIds,statusGroup} from './status';
@@ -45,13 +46,14 @@ export function reportRows(requests,tasks,filters,view,taskStatuses,requestStatu
 export function Reporting({requests,tasks,taskStatuses,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups=groups,accountLabel=id=>id}){
  const [view,setView]=useState('Tasks');
  const [filters,setFilters]=useState({});
+ const [keywords,setKeywords]=useState({});
  const [sort,setSort]=useState({key:'due',ascending:true});
  const statuses=view==='Tasks'?taskStatuses:requestStatuses;
  const label=id=>statuses.find(status=>status.id===id)?.label??id;
- const rows=reportRows(requests,tasks,filters,view,taskStatuses,requestStatuses,zone,teamGroups);
+
  const columns=view==='Tasks'?
-  [['title','Task'],['account','Account'],['operator','Operator'],['teams','Team'],['type','Task type'],['status','Status'],['due','Due'],['modifiedAt','Last updated'],['effort','Est. effort'],['minutes','Recorded time']]:
-  [['title','Request'],['account','Account'],['owner','Owner'],['operators','Operators'],['teams','Teams'],['typeIds','Task types'],['status','Status'],['due','Due'],['modifiedAt','Last updated'],['effort','Est. effort'],['minutes','Recorded time']];
+  [['title','Task'],['account','Account'],['operator','Operator'],['teams','Team'],['type','Task type'],['status','Status'],['due','Due'],['createdAt','Created'],['modifiedAt','Last updated'],['effort','Est. effort'],['minutes','Recorded time']]:
+  [['title','Request'],['account','Account'],['owner','Owner'],['operators','Operators'],['teams','Teams'],['typeIds','Task types'],['status','Status'],['due','Due'],['createdAt','Created'],['modifiedAt','Last updated'],['effort','Est. effort'],['minutes','Recorded time']];
  const filter=(key,name,options)=><label>{name}<select value={filters[key]||''}
   onChange={event=>setFilters(previous=>({...previous,[key]:event.target.value}))}>
   <option value="">All</option>{options.map(([key,value])=><option key={key} value={key}>{value}</option>)}
@@ -62,9 +64,17 @@ export function Reporting({requests,tasks,taskStatuses,requestStatuses,taskTypes
   if(key==='status')return label(row.status);
   if(key==='type')return typeLabel(row.type);
   if(key==='typeIds')return row.typeIds.map(typeLabel).sort().join(', ');
-  if(key==='due'||key==='modifiedAt')return row[key]==null?null:new Date(row[key]).getTime();
+  if(['due','createdAt','modifiedAt'].includes(key))return row[key]==null?null:new Date(row[key]).getTime();
   return row[key];
  };
+ const shownValue=(row,key)=>{
+  if(['due','createdAt','modifiedAt'].includes(key))return date(row[key]);
+  if(key==='minutes'||key==='effort')return formatMinutes(row[key]==null?null:Math.round(row[key]));
+  if(key==='title')return (row.title??row.file)+' '+row.id;
+  return sortValue(row,key)||'—';
+ };
+ const rows=reportRows(requests,tasks,filters,view,taskStatuses,requestStatuses,zone,teamGroups)
+  .filter(row=>Object.entries(keywords).every(([key,value])=>matchesKeyword(shownValue(row,key),value)));
  const sorted=[...rows].sort((a,b)=>{
   const x=sortValue(a,sort.key),y=sortValue(b,sort.key);
   if(x==null||y==null)return x==null&&y==null?0:x==null?1:-1;
@@ -72,21 +82,16 @@ export function Reporting({requests,tasks,taskStatuses,requestStatuses,taskTypes
  });
  const phases=['To-do','In progress','Complete'].map(phase=>[phase,rows.filter(row=>row.phase===phase).length]);
  const asOptions=items=>[...new Set(items)].sort().map(item=>[item,item]);
+ const exactControls={
+  account:['account','Account',asOptions(requests.map(item=>item.account)).map(([id])=>[id,accountLabel(id)])],
+  operator:['operator','Operator',asOptions([...people,...tasks.map(item=>item.person).filter(Boolean)])],
+  teams:['team','Team',asOptions(teamGroups.map(group=>group.team))],
+  type:['type','Task type',taskTypes.map(item=>[item.id,item.label])],
+  status:['status','Status',statuses.map(item=>[item.id,item.label])],
+ };
  return <section className="panel report-dashboard">
   <div className="panel-header"><div className="tabs">{['Tasks','Requests'].map(name=><button key={name} aria-pressed={view===name}
-    onClick={()=>{setView(name);setFilters(previous=>({...previous,status:''}));setSort({key:'due',ascending:true});}}>{name}</button>)}</div>
-   <button onClick={()=>setFilters({})}>Clear filters</button></div>
-  <div className="report-filters">
-   {filter('account','Account',asOptions(requests.map(item=>item.account)).map(([id])=>[id,accountLabel(id)]))}
-   {filter('operator','Operator',asOptions([...people,...tasks.map(item=>item.person).filter(Boolean)]))}
-   {filter('team','Team',asOptions(teamGroups.map(group=>group.team)))}
-   {filter('type','Task type',taskTypes.map(item=>[item.id,item.label]))}
-   {filter('status','Status',statuses.map(item=>[item.id,item.label]))}
-   <label>Date field<select value={filters.dateField||'due'} onChange={event=>setFilters({...filters,dateField:event.target.value})}>
-    <option value="due">Due date</option><option value="createdAt">Created date</option><option value="modifiedAt">Last updated</option></select></label>
-   {['from','to'].map(key=><label key={key}>{key==='from'?'From':'Through'}<input type="date" value={filters[key]||''}
-    onChange={event=>setFilters({...filters,[key]:event.target.value})}/></label>)}
-  </div>
+   onClick={()=>{setView(name);setFilters({});setKeywords({});setSort({key:'due',ascending:true});}}>{name}</button>)}</div></div>
   <div className="report-summary">
    <div><small>{view} shown</small><strong>{rows.length}</strong></div>
    <div><small>Recorded time</small><strong>{formatMinutes(Math.round(rows.reduce((sum,row)=>sum+row.minutes,0)))}</strong></div>
@@ -94,9 +99,27 @@ export function Reporting({requests,tasks,taskStatuses,requestStatuses,taskTypes
   </div>
   <div className="table-wrap"><table><thead><tr>{columns.map(([key,title])=><th key={key} aria-sort={sort.key===key?(sort.ascending?'ascending':'descending'):'none'}>
    <button onClick={()=>setSort(previous=>({key,ascending:previous.key===key?!previous.ascending:true}))}>{title}{sort.key===key?(sort.ascending?' ↑':' ↓'):''}</button>
+   {(()=>{
+    const exact=exactControls[{operators:'operator',typeIds:'type'}[key]??key];
+    const range=['due','createdAt','modifiedAt'].includes(key);
+    const datesActive=range&&(filters.dateField??'due')===key;
+    const active=keywords[key]||filters[exact?.[0]]||(datesActive&&(filters.from||filters.to));
+    return <ColumnFilter label={title} active={active}>
+     <KeywordInput value={keywords[key]} onChange={value=>setKeywords(current=>({...current,[key]:value}))}/>
+     {exact&&filter(...exact)}
+     {range&&['from','to'].map(field=><label key={field}>{field==='from'?'From':'Through'}
+      <input type="date" value={datesActive?filters[field]||'':''} onChange={event=>setFilters(current=>({
+       ...current,from:datesActive?current.from:'',to:datesActive?current.to:'',dateField:key,[field]:event.target.value,
+      }))}/></label>)}
+     {active&&<button type="button" onClick={()=>{
+      setKeywords(current=>({...current,[key]:''}));
+      setFilters(current=>({...current,...(exact?{[exact[0]]:''}:{}),...(datesActive?{from:'',to:''}:{})}));
+     }}>Clear filter</button>}
+    </ColumnFilter>;
+   })()}
   </th>)}</tr></thead><tbody>{sorted.map(row=><tr key={row.id}>{columns.map(([key])=><td key={key}>{key==='title'?
    <><button className="link record" onClick={()=>navigate(view==='Tasks'?'Task':'Request',row.id)}>{row.title??row.file}</button><small>{row.id}</small></>:
-   key==='due'||key==='modifiedAt'?date(row[key]):key==='minutes'||key==='effort'?formatMinutes(row[key]==null?null:Math.round(row[key])):
+   ['due','createdAt','modifiedAt'].includes(key)?date(row[key]):key==='minutes'||key==='effort'?formatMinutes(row[key]==null?null:Math.round(row[key])):
    key==='account'?accountLabel(row.account):key==='type'?typeLabel(row.type):key==='typeIds'?row.typeIds.map(typeLabel).sort().join(', ')||'—':key==='status'?label(row.status):Array.isArray(row[key])?row[key].join(', ')||'—':row[key]||'—'}</td>)}</tr>)}</tbody></table>
    {!sorted.length&&<p className="empty">No records match these filters.</p>}</div>
  </section>;
