@@ -151,8 +151,8 @@ export function ActivityLog({entries,date}) {
   {visible.length?<div className="table-wrap"><FilterTable>
    <thead><tr><th>When</th><th>User</th><th>Action</th><th>Record</th><th>Field</th><th>Previous value</th><th>New value</th></tr></thead>
    <tbody>{visible.flatMap((entry,index)=>entry.changes.map(({key,from,to},line)=><tr key={index+'-'+line}>
-    {line===0&&<><td rowSpan={entry.changes.length}>{date(entry.timestamp)}</td><td rowSpan={entry.changes.length}>{entry.actor}</td>
-     <td rowSpan={entry.changes.length}>{entry.action}</td><td rowSpan={entry.changes.length}>{entry.label}<small>{entry.recordName} · {entry.recordId}</small></td></>}
+    <td data-sort-value={entry.timestamp}>{date(entry.timestamp)}</td><td>{entry.actor}</td>
+     <td>{entry.action}</td><td>{entry.label}<small>{entry.recordName} · {entry.recordId}</small></td>
     <td>{fieldNames[key]}</td><td>{activityValue(key,from,date)}</td><td>{activityValue(key,to,date)}</td>
    </tr>))}</tbody>
   </FilterTable></div>:<p className="empty">No matching activity recorded.</p>}
@@ -393,7 +393,7 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
       <td>{canManage&&!task.parentTask?<TaskTypePicker label={'Task type · '+task.id} value={task.type} {...{taskTypes}} disabled={locked(task.id)} editor={taskTypeEditor} onChange={type=>save({type})}/>:typeLabel(task.type)}</td>
       <td>{parent?<span className="parent-note">Subtasks only</span>:canManage?<WorkflowOperator {...{task,people,suggestOperator,save}} disabled={locked(task.id)}/>:task.person||'Unassigned'}</td>
       <td>{task.workflowGroup?'—':editable(task)?<InlinePages task={task} save={save}/>:task.pages??'—'}</td>
-      <td>{canManage?<InlineDue {...{task,zone,localValue,toInstant,save,showError}}/>:date(task.due)}</td>
+      <td data-sort-value={task.due?Date.parse(task.due):undefined}>{canManage?<InlineDue {...{task,zone,localValue,toInstant,save,showError}}/>:date(task.due)}</td>
       <td>{parent?'—':formatMinutes(effort.minutes)}{!parent&&effort.source==='Historical'&&<small>Historical</small>}</td>
       <td className="recorded-effort">{task.workflowGroup?'—':recordedEffort(task)}</td>
       <td>{!parent&&editable(task)?<TaskStatus task={task} statuses={statuses} locked={locked(task.id)} blocked={blocked} save={save} editor={taskStatusEditor}/>:statusBadge(task.status)}</td>

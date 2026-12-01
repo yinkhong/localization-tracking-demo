@@ -1,4 +1,4 @@
-import {ColumnFilter,KeywordInput,matchesKeyword} from './column-filters';
+import {ColumnFilter,KeywordInput,matchesKeyword,compareColumn} from './column-filters';
 import React, {useState} from 'react';
 import {estimate, formatMinutes, zones} from './data';
 import {parentTaskIds,statusGroup} from './status';
@@ -75,11 +75,7 @@ export function Reporting({requests,tasks,taskStatuses,requestStatuses,taskTypes
  };
  const rows=reportRows(requests,tasks,filters,view,taskStatuses,requestStatuses,zone,teamGroups)
   .filter(row=>Object.entries(keywords).every(([key,value])=>matchesKeyword(shownValue(row,key),value)));
- const sorted=[...rows].sort((a,b)=>{
-  const x=sortValue(a,sort.key),y=sortValue(b,sort.key);
-  if(x==null||y==null)return x==null&&y==null?0:x==null?1:-1;
-  return (sort.ascending?1:-1)*(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y)));
- });
+ const sorted=sort.key?[...rows].sort((a,b)=>compareColumn(sortValue(a,sort.key),sortValue(b,sort.key),sort.ascending?'ascending':'descending')):rows;
  const phases=['To-do','In progress','Complete'].map(phase=>[phase,rows.filter(row=>row.phase===phase).length]);
  const asOptions=items=>[...new Set(items)].sort().map(item=>[item,item]);
  const exactControls={
@@ -104,7 +100,9 @@ export function Reporting({requests,tasks,taskStatuses,requestStatuses,taskTypes
     const range=['due','createdAt','modifiedAt'].includes(key);
     const datesActive=range&&(filters.dateField??'due')===key;
     const active=keywords[key]||filters[exact?.[0]]||(datesActive&&(filters.from||filters.to));
-    return <ColumnFilter label={title} active={active}>
+    return <ColumnFilter label={title} active={active||sort.key===key}
+     direction={sort.key===key?(sort.ascending?'ascending':'descending'):null}
+     onSort={direction=>setSort({key:direction?key:null,ascending:direction==='ascending'})}>
      <KeywordInput value={keywords[key]} onChange={value=>setKeywords(current=>({...current,[key]:value}))}/>
      {exact&&filter(...exact)}
      {range&&['from','to'].map(field=><label key={field}>{field==='from'?'From':'Through'}

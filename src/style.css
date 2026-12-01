@@ -472,3 +472,26 @@ tr[hidden] { display:none !important; }
 .news-feed .rca-content img { max-width:100%; height:auto; display:block; }
 .news-editor-fields { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); }
 .news-form .editor-tools label { display:inline-flex; }
+
+.news-card-open { width:100%; display:grid; gap:6px; text-align:left; padding:14px; border:0; background:transparent; border-radius:inherit; }
+.news-card-open:hover { background:#f5f6ff; }
+.news-card-open::after { content:"↗"; grid-column:2; grid-row:1; color:var(--accent); font-weight:700; }
+.news-card-open .news-meta { grid-column:1; }
+.news-reader { width:min(760px,calc(100% - 24px)); max-height:min(85dvh,820px); padding:0; border:1px solid var(--line); border-radius:16px; background:var(--paper); color:var(--nav); box-shadow:0 20px 70px #17203c50; overflow:hidden; }
+.news-reader[open] { display:flex; flex-direction:column; }
+.news-reader::backdrop { background:#17203c80; }
+.news-reader header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; border-bottom:1px solid var(--line); padding:18px 22px; }
+.news-reader h2 { margin:0; overflow-wrap:anywhere; }
+.news-reader-meta { display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; color:var(--muted); font-size:.85rem; margin:8px 0 0; }
+.news-reader-scroll { overflow:auto; min-height:0; padding:18px 22px 22px; }
+.news-reader-scroll .news-body { margin:0; }
+.news-end-marker { height:1px; margin:12px 0; }
+.news-feed .rca-content table { width:100%; border-collapse:collapse; margin:10px 0; table-layout:fixed; }
+.news-feed .rca-content th,.news-feed .rca-content td { padding:6px; border:1px solid var(--line); overflow-wrap:anywhere; }
+.news-feed .rca-content th { background:#f0f1fa; }
+.column-sort { border-block:1px solid var(--line); padding:6px 0; }
+.column-sort summary { cursor:pointer; }
+.column-sort button { display:block; margin:5px 0 0 8px; }
+.column-sort button[aria-pressed="true"] { color:var(--accent); background:#e8e8fc; }
+.workflow-table[data-column-sorted] .workflow-prerequisite-line,
+.workflow-table[data-column-sorted] .drag-handle { visibility:hidden; }

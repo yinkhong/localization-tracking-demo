@@ -77,8 +77,8 @@ export function SessionList({task, active, date, clock, now,children}) {
   {sessions.length ? <div className="table-wrap"><FilterTable>
    <thead><tr><th>Operator</th><th>Start</th><th>End</th><th>Active time</th></tr></thead>
    <tbody>{sessions.map((item, index) => <tr key={index}>
-    <td>{item.operator || '—'}{item.correction&&<small>Corrected by {item.correction.actor} · {date(item.correction.at)} · {item.correction.reason}</small>}</td><td>{date(item.startedAt)}<small>{item.openedWith}</small></td>
-    <td>{item.endedAt ? date(item.endedAt) : '—'}<small>{item.closedWith || 'Running'}</small></td>
+    <td>{item.operator || '—'}{item.correction&&<small>Corrected by {item.correction.actor} · {date(item.correction.at)} · {item.correction.reason}</small>}</td><td data-sort-value={item.startedAt}>{date(item.startedAt)}<small>{item.openedWith}</small></td>
+    <td data-sort-value={item.endedAt??''}>{item.endedAt ? date(item.endedAt) : '—'}<small>{item.closedWith || 'Running'}</small></td>
     <td>{clock(Math.max(0, Math.floor(((item.endedAt ?? now) - item.startedAt) / 1000)))}</td>
    </tr>)}</tbody>
   </FilterTable></div> : <p className="empty">No timed sessions recorded.</p>}
@@ -134,7 +134,7 @@ export function ResourceTimeline({tasks, active, now, zone, date, navigate, toIn
     <tbody>{schedule.filter(item=>item.operator===person&&item.start<dayEnd&&item.end>dayStart).map(item=><tr key={item.task.id+'-'+item.start}>
      <td><button type="button" className="link" onClick={()=>navigate('Task',item.task.id)}>{item.task.file}</button>
       <small>{typeLabel(item.task.type)} · {item.task.id}</small></td>
-     <td>{date(item.start)}</td><td>{date(item.end)}</td>
+     <td data-sort-value={item.start}>{date(item.start)}</td><td data-sort-value={item.end}>{date(item.end)}</td>
      <td>{scheduleLabel(item.source)}
       {item.conflict&&<small className="error">Overlaps another fixed booking</small>}</td>
     </tr>)}</tbody>

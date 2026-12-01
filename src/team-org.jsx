@@ -1,4 +1,4 @@
-import {ColumnFilter,KeywordInput,matchesKeyword} from './column-filters';
+import {ColumnFilter,KeywordInput,matchesKeyword,compareColumn} from './column-filters';
 import React, {useEffect,useRef,useState} from 'react';
 import {groups} from './timeline';
 import {normalizeTeamGroups,qualificationLevels,teamLabel,teamMembers,updateMemberships} from './team-memberships';
@@ -79,6 +79,9 @@ export function TeamOrg({groups,profiles,save,editable}){
 }
 
 function MemberList({people,profiles,groups,editable,chosen,searchMatches,onChoose,onEdit}){
+ const [sort,setSort]=useState(null);
+ const chooseSort=key=>direction=>{setSort(direction?{key,direction}:null);setPage(0);};
+ const direction=key=>sort?.key===key?sort.direction:null;
  const [roleQuery,setRoleQuery]=useState('');
  const [assignmentQuery,setAssignmentQuery]=useState('');
  const [query,setQuery]=useState('');
@@ -92,13 +95,16 @@ function MemberList({people,profiles,groups,editable,chosen,searchMatches,onChoo
   if(!assignmentsByPerson.has(name))assignmentsByPerson.set(name,[]);
   assignmentsByPerson.get(name).push(group);
  }
+ const assignmentText=name=>(assignmentsByPerson.get(name)??[]).map(group=>teamLabel(group)+' '+levelFor(group,name)).join(', ');
  const filtered=people.filter(name=>{
   const assignments=assignmentsByPerson.get(name)??[];
   const matches=assignments.filter(group=>!scope||(scope.kind==='team'?group.team===scope.team:group.id===scope.id));
   return searchMatches(name,query)&&matchesKeyword(profiles[name].role,roleQuery)&&
-   matchesKeyword(assignments.map(group=>teamLabel(group)+' '+levelFor(group,name)).join(' '),assignmentQuery)&&(!scope||matches.length>0)&&
+   matchesKeyword(assignmentText(name),assignmentQuery)&&(!scope||matches.length>0)&&
    (!qualification||matches.some(group=>levelFor(group,name)===qualification));
  });
+ const sortValues={Member:name=>name,Role:name=>profiles[name].role,Assignments:assignmentText};
+ if(sort)filtered.sort((a,b)=>compareColumn(sortValues[sort.key](a),sortValues[sort.key](b),sort.direction));
  const currentPage=Math.min(page,Math.max(0,Math.ceil(filtered.length/pageSize)-1));
  const visible=filtered.slice(currentPage*pageSize,(currentPage+1)*pageSize);
  return <>
@@ -106,12 +112,12 @@ function MemberList({people,profiles,groups,editable,chosen,searchMatches,onChoo
    <strong>{selected.length} selected</strong><button className="primary" onClick={()=>onEdit(selected,'add')}>Assign selected</button>
    <button onClick={()=>onEdit(selected,'edit')}>Set qualification</button><button onClick={()=>setSelected([])}>Clear selection</button>
   </div>}
-  <div className="table-wrap"><table className="team-members-table"><thead><tr>{editable&&<th scope="col">Select</th>}<th scope="col">Member<ColumnFilter label="Member" active={query}>
+  <div className="table-wrap"><table className="team-members-table"><thead><tr>{editable&&<th scope="col">Select</th>}<th scope="col">Member<ColumnFilter label="Member" active={query||direction('Member')} direction={direction('Member')} onSort={chooseSort('Member')}>
     <KeywordInput value={query} onChange={value=>{setQuery(value);setPage(0);}}/>
    </ColumnFilter></th>
-   <th scope="col">Role<ColumnFilter label="Role" active={roleQuery}>
+   <th scope="col">Role<ColumnFilter label="Role" active={roleQuery||direction('Role')} direction={direction('Role')} onSort={chooseSort('Role')}>
     <KeywordInput value={roleQuery} onChange={value=>{setRoleQuery(value);setPage(0);}}/>
-   </ColumnFilter></th><th scope="col">Assignments<ColumnFilter label="Assignments" active={destination||qualification||assignmentQuery}>
+   </ColumnFilter></th><th scope="col">Assignments<ColumnFilter label="Assignments" active={destination||qualification||assignmentQuery||direction('Assignments')} direction={direction('Assignments')} onSort={chooseSort('Assignments')}>
     <KeywordInput value={assignmentQuery} onChange={value=>{setAssignmentQuery(value);setPage(0);}}/>
    <label>Team or subteam<select value={destination} onChange={event=>{setDestination(event.target.value);setPage(0);}}>
     <option value="">All teams</option>{ordered(groups).map(group=><option value={group.id} key={group.id}>{teamLabel(group)}</option>)}</select></label>
@@ -132,6 +138,7 @@ function MemberList({people,profiles,groups,editable,chosen,searchMatches,onChoo
 }
 
 function BranchRoster({group,groups,people,editable,leads,searchMatches,onAdd,onLead,onQualification,onRemove}){
+ const [sort,setSort]=useState(null);
  const [assignment,setAssignment]=useState('');
  const [qualification,setQualification]=useState('');
  const [query,setQuery]=useState('');
@@ -141,8 +148,11 @@ function BranchRoster({group,groups,people,editable,leads,searchMatches,onAdd,on
  const roster=isTeam?teamMembers(groups,group.team):group.members;
  const subteamsFor=name=>isTeam?groups.filter(item=>item.team===group.team&&item.kind!=='team'&&item.members.includes(name)).map(item=>item.name):[];
  const assignmentFor=name=>[direct.has(name)?'Direct':null,...subteamsFor(name)].filter(Boolean).join(', ');
+ const qualificationFor=name=>direct.has(name)?levelFor(group,name):'See subteam';
+ const sortValues={Member:name=>name,Assignment:assignmentFor,Qualification:qualificationFor};
+ const sortValue=sortValues[sort?.key??'Member'];
  const filtered=roster.filter(name=>searchMatches(name,query)&&matchesKeyword(assignmentFor(name),assignment)&&
-  matchesKeyword(direct.has(name)?levelFor(group,name):'See subteam',qualification)).sort((a,b)=>a.localeCompare(b));
+  matchesKeyword(qualificationFor(name),qualification)).sort((a,b)=>compareColumn(sortValue(a),sortValue(b),sort?.direction));
  const currentPage=Math.min(page,Math.max(0,Math.ceil(filtered.length/pageSize)-1));
  return <section className="team-roster">
   <div className="team-assignment-title"><h3>{teamLabel(group)}</h3>{editable&&<button className="primary" onClick={onAdd}>Add members</button>}</div>
@@ -152,7 +162,8 @@ function BranchRoster({group,groups,people,editable,leads,searchMatches,onAdd,on
    </select></label>:<p>Team lead · {group.lead||'Unassigned'}</p>}
   </div>
   <div className="table-wrap"><table className="team-members-table"><thead><tr>{[['Member',query,setQuery],['Assignment',assignment,setAssignment],['Qualification',qualification,setQualification]].map(([label,value,setValue])=>
-    <th key={label} scope="col">{label}<ColumnFilter label={label} active={value}>
+    <th key={label} scope="col">{label}<ColumnFilter label={label} active={value||sort?.key===label} direction={sort?.key===label?sort.direction:null}
+     onSort={direction=>{setSort(direction?{key:label,direction}:null);setPage(0);}}>
      <KeywordInput value={value} onChange={next=>{setValue(next);setPage(0);}}/>
     </ColumnFilter></th>)}{editable&&<th scope="col">Actions</th>}</tr></thead><tbody>
    {filtered.slice(currentPage*pageSize,(currentPage+1)*pageSize).map(name=>{

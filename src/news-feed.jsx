@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React,{useEffect,useId,useRef,useState} from 'react';
 import {FilterTable} from './column-filters';
 import {newsUrgencies} from './news-data';
 import {cleanRca,RichEditor,useRichEditors} from './rca';
@@ -27,8 +27,8 @@ function NewsEditor({accounts,publish,close}){
   const fields=Object.fromEntries(new FormData(event.currentTarget));
   const body=editors.current.body;
   const markup=cleanRca(body.innerHTML,'Update image');
-  if(!fields.title.trim()||(!body.textContent.trim()&&!markup.includes('<img'))){
-   setError('Enter a title and add update text or an image.');return;
+  if(!fields.title.trim()||(!body.textContent.trim()&&!/<(?:img|table)\b/.test(markup))){
+   setError('Enter a title and add update text, an image, or a table.');return;
   }
   if(body.textContent.trim().length>4000){setError('Keep update text to 4,000 characters or fewer.');return;}
   publish({...fields,body:markup,bodyFormat:'rich'});
@@ -42,28 +42,66 @@ function NewsEditor({accounts,publish,close}){
    </select></label>
    <label>Urgency<select name="urgency">{newsUrgencies.map(value=><option key={value}>{value}</option>)}</select></label>
   </div>
-  <RichEditor keyName="body" label="Update" editor={editor}/>
+  <RichEditor keyName="body" label="Update" editor={editor} allowTable/>
   {error&&<p className="error" role="alert">{error}</p>}
   <button type="submit" className="primary" disabled={pending}>Publish to account</button>
  </form>;
 }
 
-function NewsContent({update,receipt,log,date,acknowledge}){
- return <div className="news-post-content">
-  {update.bodyFormat==='rich'?
-   <div className="rca-content" dangerouslySetInnerHTML={{__html:cleanRca(update.body,'Update image')}}/>:
-   <p className="news-body">{update.body}</p>}
-  {receipt?<p className="news-receipt">Acknowledged by {receipt.user} · {date(receipt.acknowledgedAt)}</p>:
-   <button type="button" onClick={()=>acknowledge(update.id)} aria-label={'Acknowledge '+update.title}>Acknowledge</button>}
-  {log&&<details className="news-log"><summary>Acknowledgment log ({log.length})</summary>
-   {log.length?<ul>{log.map(item=><li key={item.user}>{item.user} · {date(item.acknowledgedAt)}</li>)}</ul>:
-    <p className="news-meta">No acknowledgments yet.</p>}
-  </details>}
- </div>;
+function NewsReader({update,receipt,log,date,acknowledge,close,account}){
+ const dialog=useRef(null),scrollArea=useRef(null),end=useRef(null);
+ const [reachedEnd,setReachedEnd]=useState(false);
+ const title=useId();
+ useEffect(()=>{
+  const element=dialog.current;
+  const trigger=document.activeElement;
+  element.showModal();
+  return ()=>{element.close();if(trigger?.isConnected)trigger.focus();};
+ },[]);
+ useEffect(()=>{
+  if(reachedEnd)return;
+  const observer=new IntersectionObserver(([entry])=>{
+   if(entry.isIntersecting)setReachedEnd(true);
+  },{root:scrollArea.current,threshold:1});
+  const marker=end.current;
+  const images=[...scrollArea.current.querySelectorAll('img')];
+  const controller=new AbortController();
+  function observeWhenReady(){
+   if(images.every(image=>image.complete))observer.observe(marker);
+  }
+  for(const image of images){
+   image.addEventListener('load',observeWhenReady,{signal:controller.signal});
+   image.addEventListener('error',observeWhenReady,{signal:controller.signal});
+  }
+  observeWhenReady();
+  return ()=>{controller.abort();observer.disconnect();};
+ },[reachedEnd]);
+ return <dialog ref={dialog} className="news-reader" aria-labelledby={title} onCancel={event=>{event.preventDefault();close();}}>
+  <header>
+   <div><h2 id={title}>{update.title}</h2>
+    <p className="news-reader-meta">{account} <Urgency update={update}/> <span>{date(update.publishedAt)}</span> <span>Published by {update.publishedBy}</span></p>
+   </div>
+   <button type="button" aria-label="Close update" autoFocus onClick={close}>×</button>
+  </header>
+  <div className="news-reader-scroll" ref={scrollArea} tabIndex={0} aria-label="Update content">
+   {update.bodyFormat==='rich'?
+    <div className="rca-content" dangerouslySetInnerHTML={{__html:cleanRca(update.body,'Update image')}}/>:
+    <p className="news-body">{update.body}</p>}
+   <div ref={end} className="news-end-marker" aria-hidden="true"/>
+   {receipt?<p className="news-receipt">Acknowledged by {receipt.user} · {date(receipt.acknowledgedAt)}</p>:
+    reachedEnd&&<button className="primary" type="button" onClick={()=>acknowledge(update.id)}>Acknowledge</button>}
+   {log&&<details className="news-log"><summary>Acknowledgment log ({log.length})</summary>
+    {log.length?<ul>{log.map(item=><li key={item.user}>{item.user} · {date(item.acknowledgedAt)}</li>)}</ul>:
+     <p className="news-meta">No acknowledgments yet.</p>}
+   </details>}
+  </div>
+ </dialog>;
 }
 
 export function NewsFeed({updates,accounts,receipts,user,date,canPublish,acknowledge,publish,openArchive,landing=false}){
  const [showForm,setShowForm]=useState(false);
+ const [openedId,setOpenedId]=useState(null);
+ const opened=updates.find(update=>update.id===openedId);
  const mine=new Map(receipts.filter(receipt=>receipt.user===user).map(receipt=>[receipt.updateId,receipt]));
  const accountLabel=id=>accounts.find(item=>item.id===id)?.label??id;
  const pending=updates.filter(update=>!mine.has(update.id));
@@ -77,29 +115,26 @@ export function NewsFeed({updates,accounts,receipts,user,date,canPublish,acknowl
   {!landing&&showForm&&canPublish&&<NewsEditor {...{accounts,publish}} close={()=>setShowForm(false)}/>}
   {landing?(pending.length?<div className="news-cards">
    {pending.map(update=><article key={update.id} className="news-card">
-    <details><summary>
+    <button type="button" className="news-card-open" onClick={()=>setOpenedId(update.id)}>
      <span className="news-card-title">{update.title}</span>
      <span className="news-card-account">{accountLabel(update.account)}</span>
      <span className="news-card-urgency"><Urgency update={update}/></span>
      <span className="news-meta">{date(update.publishedAt)}</span>
      <span className="news-meta">Published by {update.publishedBy}</span>
-    </summary>
-    <NewsContent {...{update,date,acknowledge}}/>
-    </details>
+    </button>
    </article>)}
   </div>:<p className="news-current">You’re up to date.</p>):updates.length?<div className="table-wrap">
    <FilterTable>
     <thead><tr><th>Post</th><th>Account</th><th>Urgency</th><th>Published date</th><th>Published by</th><th>Acknowledgment</th></tr></thead>
     <tbody>{updates.map(update=>{
      const receipt=mine.get(update.id);
-     return <tr key={update.id}><td data-filter-value={update.title} data-filter-keywords={searchablePost(update)}><details className="news-archive-post">
-      <summary>{update.title}</summary>
-      <NewsContent {...{update,receipt,date,acknowledge}} log={canPublish?receipts.filter(item=>item.updateId===update.id):null}/>
-     </details></td><td>{accountLabel(update.account)}</td><td><Urgency update={update}/></td>
-      <td>{date(update.publishedAt)}</td><td>{update.publishedBy}</td><td>{receipt?'Acknowledged':'Unacknowledged'}</td>
+     return <tr key={update.id}><td data-filter-value={update.title} data-filter-keywords={searchablePost(update)}><button type="button" className="link record" onClick={()=>setOpenedId(update.id)}>{update.title}</button></td><td>{accountLabel(update.account)}</td><td data-sort-value={newsUrgencies.indexOf(urgencyFor(update))}><Urgency update={update}/></td>
+      <td data-sort-value={update.publishedAt}>{date(update.publishedAt)}</td><td>{update.publishedBy}</td><td>{receipt?'Acknowledged':'Unacknowledged'}</td>
      </tr>;
     })}</tbody>
    </FilterTable>
   </div>:<p className="empty">No account updates yet.</p>}
+  {opened&&<NewsReader key={opened.id} update={opened} receipt={mine.get(opened.id)} account={accountLabel(opened.account)}
+   log={canPublish&&!landing?receipts.filter(item=>item.updateId===opened.id):null} {...{date,acknowledge}} close={()=>setOpenedId(null)}/>}
  </section>;
 }

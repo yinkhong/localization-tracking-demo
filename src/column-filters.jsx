@@ -4,7 +4,23 @@ export function matchesKeyword(value,keyword){
  return String(value??'').toLocaleLowerCase().includes((keyword??'').trim().toLocaleLowerCase());
 }
 
-export function ColumnFilter({label,active,children}){
+const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
+
+export function compareColumn(a,b,direction){
+ const blank=value=>value==null||value===''||value==='—';
+ if(blank(a)||blank(b))return Number(blank(a))-Number(blank(b));
+ const amount=value=>{
+  const clock=/^(\d+):(\d{2}):(\d{2})$/.exec(value);
+  if(clock)return Number(clock[1])*3600+Number(clock[2])*60+Number(clock[3]);
+  const effort=/^(?:(\d+(?:\.\d+)?) h(?: (\d+(?:\.\d+)?) min)?|(\d+(?:\.\d+)?) min)(?: Historical)?$/.exec(value);
+  return effort?Number(effort[1]??0)*3600+Number(effort[2]??effort[3]??0)*60:null;
+ };
+ const x=amount(a),y=amount(b);
+ return (direction==='descending'?-1:1)*(x!=null&&y!=null?x-y:
+  typeof a==='number'&&typeof b==='number'?a-b:collator.compare(a,b));
+}
+
+export function ColumnFilter({label,active,direction,onSort,children}){
  const id=useId(),popover=useRef(null);
  return <>
   <button type="button" className="column-filter-trigger" aria-label={'Filter '+label} title={'Filter '+label}
@@ -16,7 +32,13 @@ export function ColumnFilter({label,active,children}){
     panel.style.maxHeight=(window.innerHeight-parseFloat(panel.style.top)-8)+'px';
    }}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4h12M4 8h8m-6 4h4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></button>
   <div id={id} ref={popover} popover="auto" className="column-filter-menu" onClick={event=>event.stopPropagation()}>
-   <strong>{label}</strong>{children}
+   <strong>{label}</strong>
+   {onSort&&<details className="column-sort">
+    <summary>Sort{direction==='ascending'?' · ↑':direction==='descending'?' · ↓':''}</summary>
+    <button type="button" aria-pressed={direction==='ascending'} onClick={()=>onSort('ascending')}>Sort ascending</button>
+    <button type="button" aria-pressed={direction==='descending'} onClick={()=>onSort('descending')}>Sort descending</button>
+    {direction&&<button type="button" onClick={()=>onSort(null)}>Clear sort</button>}
+   </details>}{children}
    <button type="button" popoverTarget={id} popoverTargetAction="hide">Done</button>
   </div>
  </>;
@@ -46,6 +68,10 @@ export function FilterTable({children,onVisibleRows,...props}){
  const [filters,setFilters]=useState({});
  const [options,setOptions]=useState({});
  const [empty,setEmpty]=useState(false);
+ const [sort,setSort]=useState(null);
+ const [sortValues,setSortValues]=useState({});
+ const hasSort=Boolean(sort);
+
 
  useLayoutEffect(()=>{
   const node=table.current;
@@ -54,6 +80,7 @@ export function FilterTable({children,onVisibleRows,...props}){
    const values=headers.map(()=>new Set());
    let rowCount=0,visibleCount=0;
    const visibleIds=[];
+   const nextSortValues=sort?{}:null;
    for(const body of node.tBodies){
     let groupHeader=null,visibleInGroup=0;
     for(const row of body.rows){
@@ -63,6 +90,11 @@ export function FilterTable({children,onVisibleRows,...props}){
      }
      if(row.cells.length!==headers.length)continue;
      rowCount++;
+     if(sort){
+      const cell=row.cells[sort.column];
+      const value=cell.dataset.sortValue;
+      nextSortValues[row.dataset.columnSortId]=value!=null&&value!==''&&Number.isFinite(Number(value))?Number(value):value??cellValue(cell);
+     }
      let show=true;
      headers.forEach((header,index)=>{
       if(!header.hasAttribute('data-column-filter'))return;
@@ -81,6 +113,7 @@ export function FilterTable({children,onVisibleRows,...props}){
    }
    const next=Object.fromEntries(values.map((items,index)=>[index,items.size<=30?[...items].sort((a,b)=>a.localeCompare(b)):[]]));
    setOptions(current=>sameOptions(current,next)?current:next);
+   if(sort)setSortValues(current=>sameOptions(current,nextSortValues)?current:nextSortValues);
    onVisibleRows?.(visibleIds);
    setEmpty(rowCount>0&&visibleCount===0);
   }
@@ -92,10 +125,30 @@ export function FilterTable({children,onVisibleRows,...props}){
   node.addEventListener('input',apply);
   node.addEventListener('change',apply);
   return ()=>{observer.disconnect();node.removeEventListener('input',apply);node.removeEventListener('change',apply);};
- },[children,filters,onVisibleRows]);
+ },[children,filters,onVisibleRows,sort,sortValues]);
 
- function withFilters(part){
+ function sortableBody(body,bodyIndex){
+  const rows=React.Children.toArray(body.props.children);
+  const output=[];
+  let group=[];
+  function flush(){
+   if(sort)group.sort((a,b)=>compareColumn(sortValues[a.props['data-column-sort-id']],sortValues[b.props['data-column-sort-id']],sort.direction));
+   output.push(...group);
+   group=[];
+  }
+  rows.forEach((row,index)=>{
+   if(!React.isValidElement(row)||row.type!=='tr')return;
+   const cells=React.Children.toArray(row.props.children);
+   if(cells.length===1&&Number(cells[0].props?.colSpan)>1){flush();output.push(row);return;}
+   group.push(React.cloneElement(row,{'data-column-sort-id':bodyIndex+'/'+(row.key??index)}));
+  });
+  flush();
+  return React.cloneElement(body,{},output);
+ }
+
+ function withFilters(part,partIndex){
   if(!React.isValidElement(part))return part;
+  if(part.type==='tbody')return sortableBody(part,partIndex);
   if(part.type==='thead'||part.type===React.Fragment)return React.cloneElement(part,{},React.Children.map(part.props.children,withFilters));
   if(part.type!=='tr')return part;
   let index=0;
@@ -107,9 +160,11 @@ export function FilterTable({children,onVisibleRows,...props}){
    if(cell.type!=='th'||!label||/^(select|selection|actions?)$/i.test(label))return cell;
    const {keyword='',exact}=filters[column]??{};
    const choices=options[column]??[];
+   const direction=sort?.column===column?sort.direction:null;
    const change=patch=>setFilters(current=>({...current,[column]:{...current[column],...patch}}));
-   return React.cloneElement(cell,{'data-column-filter':''},cell.props.children,
-    <ColumnFilter {...{label}} active={keyword||exact!=null}>
+   return React.cloneElement(cell,{'data-column-filter':'','aria-sort':direction??undefined},cell.props.children,
+    <ColumnFilter {...{label,direction}} active={keyword||exact!=null||direction}
+     onSort={next=>{setSortValues({});setSort(next?{column,direction:next}:null);}}>
      <KeywordInput value={keyword} onChange={value=>change({keyword:value})}/>
      {(choices.length>0||exact!=null)&&<label>Value<select value={exact??'__all'} onChange={event=>change({
       exact:event.target.selectedIndex===0?undefined:event.target.value,
@@ -122,7 +177,7 @@ export function FilterTable({children,onVisibleRows,...props}){
   }
   return React.cloneElement(part,{},React.Children.map(part.props.children,header));
  }
- return <table ref={table} {...props}>
+ return <table ref={table} {...props} data-column-sorted={hasSort||undefined}>
   {empty&&<caption className="column-filter-empty">No records match these filters.</caption>}
   {React.Children.map(children,withFilters)}
  </table>;

@@ -9,7 +9,7 @@ export const rcaSections = [
  ['preventive','Preventive actions'],
 ];
 const imageData = /^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/]+=*$/i;
-const allowedTags = new Set(['B','STRONG','I','EM','U','BR','P','DIV','UL','OL','LI','H3','H4','BLOCKQUOTE']);
+const allowedTags = new Set(['B','STRONG','I','EM','U','BR','P','DIV','UL','OL','LI','H3','H4','BLOCKQUOTE','TABLE','CAPTION','THEAD','TBODY','TFOOT','TR','TH','TD']);
 const maxImages = 5;
 const maxImageBytes = 500000;
 
@@ -135,14 +135,30 @@ export function useRichEditors(original,imageLabel='Incident evidence'){
  return {editors,refs,edit,remember,insertImages,error,setError,pending};
 }
 
-export function RichEditor({keyName:key,label,editor}){
+export function RichEditor({keyName:key,label,editor,allowTable=false}){
  const {refs,edit,remember,insertImages,pending}=editor;
+ const [tableSize,setTableSize]=useState(null);
+ function addTable(){
+  const [columns,rows]=tableSize;
+  const heading='<th><br></th>'.repeat(columns);
+  const row='<tr>'+'<td><br></td>'.repeat(columns)+'</tr>';
+  edit(key,'insertHTML','<table><thead><tr>'+heading+'</tr></thead><tbody>'+row.repeat(rows)+'</tbody></table><p><br></p>');
+  setTableSize(null);
+ }
  return    <div className="editor">
     <div className="editor-tools">{[['Bold','bold'],['Italic','italic'],['List','insertUnorderedList']].map(([name,command])=>
      <button type="button" key={command} onMouseDown={e=>e.preventDefault()} onClick={()=>edit(key,command)}>{name}</button>)}
      <label className="insert-image">Insert image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple
       aria-label={'Insert image in '+label} disabled={pending} onChange={e=>{insertImages(key,[...e.target.files]);e.target.value='';}}/></label>
+     {allowTable&&<button type="button" aria-expanded={Boolean(tableSize)} onMouseDown={event=>event.preventDefault()}
+      onClick={()=>{remember(key);setTableSize(size=>size?null:[3,3]);}}>Insert table</button>}
     </div>
+    {tableSize&&<div className="editor-tools" role="group" aria-label="Table size">
+     {['Columns','Body rows'].map((name,index)=><label key={name}>{name}<select value={tableSize[index]} onChange={event=>{
+      const value=Number(event.target.value);setTableSize(size=>size.map((part,position)=>position===index?value:part));
+     }}>{Array.from({length:index===0?8:20},(_,offset)=><option key={offset}>{offset+1}</option>)}</select></label>)}
+     <button type="button" onClick={addTable}>Add table</button>
+    </div>}
     <div className="rca-content" contentEditable suppressContentEditableWarning role="textbox" aria-label={label} aria-multiline="true"
      ref={refs.current[key]} onKeyUp={()=>remember(key)} onMouseUp={()=>remember(key)} onBlur={()=>remember(key)}
      onDrop={e=>{e.preventDefault();insertImages(key,[...e.dataTransfer.files]);}}
