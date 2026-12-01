@@ -90,7 +90,7 @@ export function useRichEditors(original,imageLabel='Incident evidence'){
  const [pending,setPending]=useState(false);
  const editors=useRef({});
  const selections=useRef({});
- const refs=useRef(Object.fromEntries(rcaSections.map(([key])=>[key,node=>{
+ const refs=useRef(Object.fromEntries(Object.keys(original).map(key=>[key,node=>{
   editors.current[key]=node;
   if(node)node.innerHTML=original[key];
  }])));
