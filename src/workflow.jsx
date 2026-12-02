@@ -1,3 +1,4 @@
+import {DiscussionCount} from './discussion';
 import {FilterTable} from './column-filters';
 import {prerequisiteGroups} from './workflow-order';
 import {blockedTask, dependencyIds, incompletePredecessors, isDependencyStatus, parentTaskIds, StatusPicker, statusColor, statusGroup, workflowOrder} from './status';
@@ -265,7 +266,7 @@ export function WorkflowOperator({task,people,disabled,suggestOperator,save,labe
  </div>;
 }
 
-export function FileWorkflows({files,tasks,account,people,canManage,editable,locked,changeTask,openTask,
+export function FileWorkflows({files,tasks,account,people,canManage,editable,locked,changeTask,openTask,taskDiscussionCount,
  addTask,editFile,deleteFile,addSubtask,canAddSubtask,taskAction,statusBadge,statuses,date,zone,localValue,toInstant,showError,taskTypes,typeLabel,taskStatusEditor,taskTypeEditor,orders,moveTask,deleteTasks,removeDependency,editSelected,recordedEffort,suggestOperator,parentId}) {
  const [drag,setDrag]=useState(null);
  const [target,setTarget]=useState(null);
@@ -372,7 +373,7 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
          const other=siblings[index+direction];
          if(other){event.preventDefault();moveTask(file.id,task.id,other.id,direction>0?'after':'before');}
         }}>⠿</button>}
-       <button className="link record" onClick={()=>openTask(task.id)}>{typeLabel(task.type)}{task.workflowGroup?' group':''} <span aria-hidden="true">↗</span></button>
+       <button className="link record" onClick={()=>openTask(task.id)}>{typeLabel(task.type)}{task.workflowGroup?' group':''} <span aria-hidden="true">↗</span></button><DiscussionCount count={taskDiscussionCount?.(task.id)}/>
        {!task.workflowGroup&&<small>{parent?'Parent task · ':''}{task.id}</small>}
        {parentTask&&!parentId&&<small className="workflow-relation child-relation">
         <button type="button" className="link" onClick={()=>openTask(parentTask.id)}>

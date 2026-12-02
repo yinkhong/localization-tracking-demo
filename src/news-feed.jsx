@@ -1,5 +1,5 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
-import {Discussion} from './discussion';
+import {Discussion,DiscussionCount} from './discussion';
 import {FilterTable} from './column-filters';
 import {newsUrgencies} from './news-data';
 import {cleanRca,RichEditor,useRichEditors} from './rca';
@@ -17,6 +17,11 @@ function searchablePost(update){
  const content=document.createElement('template');
  content.innerHTML=cleanRca(update.body,'Update image');
  return update.title+' '+content.content.textContent;
+}
+
+function PostedLabel({update,postedDate}){
+ const label='Posted '+postedDate(update.publishedAt)+' '+update.publishedBy;
+ return <span className="posted-label" title={label}>{label}</span>;
 }
 
 function NewsEditor({accounts,publish,close}){
@@ -49,7 +54,7 @@ function NewsEditor({accounts,publish,close}){
  </form>;
 }
 
-function NewsReader({update,receipt,log,date,acknowledge,close,account,discussion}){
+function NewsReader({update,receipt,log,date,acknowledge,close,account,discussion,postedDate}){
  const dialog=useRef(null),scrollArea=useRef(null),end=useRef(null);
  const [reachedEnd,setReachedEnd]=useState(false);
  const title=useId();
@@ -80,7 +85,7 @@ function NewsReader({update,receipt,log,date,acknowledge,close,account,discussio
  return <dialog ref={dialog} className="news-reader" aria-labelledby={title} onCancel={event=>{event.preventDefault();close();}}>
   <header>
    <div><h2 id={title}>{update.title}</h2>
-    <p className="news-reader-meta">{account} <Urgency update={update}/> <span>{date(update.publishedAt)}</span> <span>Published by {update.publishedBy}</span></p>
+    <p className="news-reader-meta">{account} <Urgency update={update}/> <PostedLabel {...{update,postedDate}}/></p>
    </div>
    <button type="button" aria-label="Close update" autoFocus onClick={close}>×</button>
   </header>
@@ -103,7 +108,7 @@ function NewsReader({update,receipt,log,date,acknowledge,close,account,discussio
  </dialog>;
 }
 
-export function NewsFeed({updates,accounts,receipts,user,date,canPublish,acknowledge,publish,openArchive,discussionFor,landing=false}){
+export function NewsFeed({updates,accounts,receipts,user,date,canPublish,acknowledge,publish,openArchive,discussionFor,postedDate,landing=false}){
  const [showForm,setShowForm]=useState(false);
  const [openedId,setOpenedId]=useState(null);
  const opened=updates.find(update=>update.id===openedId);
@@ -121,25 +126,25 @@ export function NewsFeed({updates,accounts,receipts,user,date,canPublish,acknowl
   {landing?(pending.length?<div className="news-cards">
    {pending.map(update=><article key={update.id} className="news-card">
     <button type="button" className="news-card-open" title={update.title} onClick={()=>setOpenedId(update.id)}>
-     <span className="news-card-title">{update.title}</span>
+     <span className="news-card-title-row"><span className="news-card-title">{update.title}</span>
+      <DiscussionCount count={discussionFor?.(update.id).entries.length}/></span>
      <span className="news-card-account">{accountLabel(update.account)}</span>
      <span className="news-card-urgency"><Urgency update={update}/></span>
-     <span className="news-meta">{date(update.publishedAt)}</span>
-     <span className="news-meta">Published by {update.publishedBy}</span>
+     <PostedLabel {...{update,postedDate}}/>
     </button>
    </article>)}
   </div>:<p className="news-current">You’re up to date.</p>):updates.length?<div className="table-wrap">
    <FilterTable>
-    <thead><tr><th>Post</th><th>Account</th><th>Urgency</th><th>Published date</th><th>Published by</th><th>Acknowledgment</th></tr></thead>
+    <thead><tr><th>Post</th><th>Account</th><th>Urgency</th><th>Posted</th><th>Acknowledgment</th></tr></thead>
     <tbody>{updates.map(update=>{
      const receipt=mine.get(update.id);
-     return <tr key={update.id}><td data-filter-value={update.title} data-filter-keywords={searchablePost(update)}><button type="button" className="link record" onClick={()=>setOpenedId(update.id)}>{update.title}</button></td><td>{accountLabel(update.account)}</td><td data-sort-value={newsUrgencies.indexOf(urgencyFor(update))}><Urgency update={update}/></td>
-      <td data-sort-value={update.publishedAt}>{date(update.publishedAt)}</td><td>{update.publishedBy}</td><td>{receipt?'Acknowledged':'Unacknowledged'}</td>
+     return <tr key={update.id}><td data-filter-value={update.title} data-filter-keywords={searchablePost(update)}><button type="button" className="link record" onClick={()=>setOpenedId(update.id)}>{update.title}</button><DiscussionCount count={discussionFor?.(update.id).entries.length}/></td><td>{accountLabel(update.account)}</td><td data-sort-value={newsUrgencies.indexOf(urgencyFor(update))}><Urgency update={update}/></td>
+      <td data-sort-value={update.publishedAt}><PostedLabel {...{update,postedDate}}/></td><td>{receipt?'Acknowledged':'Unacknowledged'}</td>
      </tr>;
     })}</tbody>
    </FilterTable>
   </div>:<p className="empty">No account updates yet.</p>}
   {opened&&<NewsReader key={opened.id} update={opened} receipt={mine.get(opened.id)} discussion={discussionFor?.(opened.id)} account={accountLabel(opened.account)}
-   log={canPublish&&!landing?receipts.filter(item=>item.updateId===opened.id):null} {...{date,acknowledge}} close={()=>setOpenedId(null)}/>}
+   log={canPublish&&!landing?receipts.filter(item=>item.updateId===opened.id):null} {...{date,postedDate,acknowledge}} close={()=>setOpenedId(null)}/>}
  </section>;
 }

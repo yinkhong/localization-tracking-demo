@@ -36,6 +36,11 @@ export function cleanRca(markup='',imageLabel='Incident evidence') {
   }
   const tag=source.tagName==='FONT'?'SPAN':source.tagName;
   const element=allowedTags.has(tag)?document.createElement(tag):target;
+  const mention=tag==='SPAN'?source.getAttribute('data-mention'):null;
+  if(mention&&/^[\p{L}\p{N}][\p{L}\p{N} ._'-]{0,79}$/u.test(mention)&&source.textContent==='@'+mention){
+   element.dataset.mention=mention;
+   element.contentEditable='false';
+  }
   if(element!==target){
    for(const property of ['color','backgroundColor']){
     const raw=source.style?.[property]||(property==='color'?source.getAttribute('color'):'');
@@ -106,12 +111,12 @@ export function useRichEditors(original,imageLabel='Incident evidence'){
   editors.current[key]=node;
   if(node)node.innerHTML=original[key];
  }])));
- function edit(key,command,value) {
+ function edit(key,command,value,replacementRange) {
   const editor=editors.current[key];
   const selection=window.getSelection();
   editor.focus();
   selection.removeAllRanges();
-  let range=selections.current[key];
+  let range=replacementRange??selections.current[key];
   if(!range||!editor.contains(range.commonAncestorContainer)){
    range=document.createRange();range.selectNodeContents(editor);range.collapse(false);
   }
@@ -151,9 +156,30 @@ export function useRichEditors(original,imageLabel='Incident evidence'){
  return {editors,refs,edit,remember,insertImages,error,setError,pending};
 }
 
-export function RichEditor({keyName:key,label,editor,allowTable=false}){
+export function RichEditor({keyName:key,label,editor,allowTable=false,mentionUsers}){
  const {refs,edit,remember,insertImages,pending}=editor;
  const [tableSize,setTableSize]=useState(null);
+ const [mention,setMention]=useState(null);
+ function findMention(event){
+  if(!mentionUsers)return;
+  const selection=window.getSelection();
+  const node=selection.anchorNode,offset=selection.anchorOffset;
+  const match=node?.nodeType===Node.TEXT_NODE&&selection.isCollapsed&&event.currentTarget.contains(node)
+   ?/(?:^|\s)@([\p{L}\p{N}._'-]*)$/u.exec(node.textContent.slice(0,offset)):null;
+  if(!match){setMention(null);return;}
+  const range=document.createRange();
+  range.setStart(node,offset-match[1].length-1);
+  range.setEnd(node,offset);
+  setMention({query:match[1],range});
+ }
+ function insertMention(name){
+  const chip=document.createElement('span');
+  chip.dataset.mention=name;
+  chip.contentEditable='false';
+  chip.textContent='@'+name;
+  edit(key,'insertHTML',chip.outerHTML+'&nbsp;',mention.range);
+  setMention(null);
+ }
  function addTable(){
   const [columns,rows]=tableSize;
   const heading='<th><br></th>'.repeat(columns);
@@ -179,6 +205,8 @@ export function RichEditor({keyName:key,label,editor,allowTable=false}){
      {choose('Highlight',highlights,value=>edit(key,'hiliteColor',value==='reset'?'transparent':value))}
      <label className="insert-image">Insert image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple
       aria-label={'Insert image in '+label} disabled={pending} onChange={e=>{insertImages(key,[...e.target.files]);e.target.value='';}}/></label>
+     {mentionUsers&&<button type="button" aria-expanded={Boolean(mention)} onMouseDown={event=>event.preventDefault()}
+      onClick={()=>{remember(key);setMention(mention?null:{query:'',range:null});}}>@ Mention</button>}
      {allowTable&&<button type="button" aria-expanded={Boolean(tableSize)} onMouseDown={event=>event.preventDefault()}
       onClick={()=>{remember(key);setTableSize(size=>size?null:[3,3]);}}>Insert table</button>}
     </div>
@@ -189,7 +217,9 @@ export function RichEditor({keyName:key,label,editor,allowTable=false}){
      <button type="button" onClick={addTable}>Add table</button>
     </div>}
     <div className="rca-content" contentEditable suppressContentEditableWarning role="textbox" aria-label={label} aria-multiline="true"
-     ref={refs.current[key]} onKeyUp={()=>remember(key)} onMouseUp={()=>remember(key)} onBlur={()=>remember(key)}
+     ref={refs.current[key]} onInput={findMention} onKeyDown={event=>{
+      if(event.key==='Escape'&&mention){event.preventDefault();event.stopPropagation();setMention(null);}
+     }} onKeyUp={()=>remember(key)} onMouseUp={()=>remember(key)} onBlur={()=>remember(key)}
      onDrop={e=>{e.preventDefault();insertImages(key,[...e.dataTransfer.files]);}}
      onPaste={e=>{e.preventDefault();const files=[...e.clipboardData.files];if(files.length)insertImages(key,files);
       else{
@@ -201,6 +231,13 @@ export function RichEditor({keyName:key,label,editor,allowTable=false}){
         document.execCommand('insertHTML',false,sanitized.innerHTML);
        }else document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));
       }}}/>
+    {mention&&<div className="mention-picker" role="group" aria-label="Choose a workspace user">
+     <input type="search" aria-label="Find active users" placeholder="Find active users" value={mention.query}
+      onChange={event=>setMention({...mention,query:event.target.value})}/>
+     <div className="mention-results">{mentionUsers.filter(name=>name.toLocaleLowerCase().includes(mention.query.toLocaleLowerCase())).slice(0,12).map(name=>
+      <button key={name} type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>insertMention(name)}>@{name}</button>
+     )}{!mentionUsers.some(name=>name.toLocaleLowerCase().includes(mention.query.toLocaleLowerCase()))&&<small>No matching active users</small>}</div>
+    </div>}
    </div>;
 }
 

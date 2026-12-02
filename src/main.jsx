@@ -7,7 +7,7 @@ import {ActivityLog, bulkWorkflowFields, bootstrapWorkflow, demoProfiles, FileKa
 import {blockedTask, bootstrapStatuses, dependencyError, dependencyIds, initialStatuses, parentTaskIds, resolveTasks, StatusAdmin, StatusPicker, statusColor, statusGroup, workflowOrder} from './status';
 import {DefectForm, RcaBody} from './rca';
 import {Acknowledgment, bootstrapDefects, defectAttribution, defectChanges, DefectPerformance, defectSeverities, defectStatuses, canEditDefect, RcaTimeline, ReviewSelect, reviewRoles} from './defect-review';
-import {formatZoned, zoneCode} from './time-zone';
+import {formatPostedDate, formatZoned, zoneCode} from './time-zone';
 import {TaskRelationships, updateRelationships} from './task-relations';
 import {Reporting} from './reporting';
 import {defaultTaskTypes,LabelCatalog,TaskTypeAdmin} from './task-types';
@@ -21,7 +21,7 @@ import {correctTaskTime,defaultCorrectionAccess,planBreak,todayBreaks} from './t
 import {updateTaskDueDates} from './task-due';
 import {planWork} from './auto-schedule';
 import {useFloatingTimer} from './floating-timer';
-import {Discussion} from './discussion';
+import {Discussion,DiscussionCount} from './discussion';
 import {NewsFeed} from './news-feed';
 import {acknowledgeNews,newsAccounts,publishNews,sampleNews} from './news-data';
 import './style.css';
@@ -490,7 +490,7 @@ function App(){
  }
  function fileWorkflows(files,request,parentId){
   return <FileWorkflows key={parentId??request.id} files={files} tasks={tasks.filter(item=>item.request===request.id)}
-   account={request.account} parentId={parentId} openTask={id=>navigate('Task',id)} locked={isRunning}
+   taskDiscussionCount={id=>discussionCount('task',id)} account={request.account} parentId={parentId} openTask={id=>navigate('Task',id)} locked={isRunning}
    addTask={file=>setDialog({kind:'newtask',request:request.id,file})}
    editFile={file=>setDialog({kind:'renamefile',file})} deleteFile={file=>setDialog({kind:'deletefile',file})}
    orders={workflowOrders} deleteTasks={confirmTaskDeletion} editSelected={(ids,field)=>setDialog({kind:'bulk-edit',ids,field})}
@@ -498,23 +498,25 @@ function App(){
     people,canManage,editable,changeTask,taskAction,statusBadge,statuses,date,zone,localValue,toInstant,addSubtask,canAddSubtask,suggestOperator}}/>;
  }
  function requestTable(items){
-  return <div className="table-wrap"><FilterTable><thead><tr><th>Request</th><th>Account</th><th>Due</th><th>Forecast</th><th>Status</th><th>Delivery risk</th></tr></thead><tbody>{items.map(r=><tr key={r.id}><td><button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><small>{r.id} · {r.files} files</small></td><td>{accountLabel(r.account)}</td><td data-sort-value={r.due?Date.parse(r.due):undefined}>{date(r.due)}</td><td data-sort-value={r.forecast?Date.parse(r.forecast):undefined}>{date(r.forecast)}</td><td>{statusBadge(r.status,requestStatuses)}</td><td>{badge(r.risk)}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No matching requests.</div>}</div>;
+  return <div className="table-wrap"><FilterTable><thead><tr><th>Request</th><th>Account</th><th>Due</th><th>Forecast</th><th>Status</th><th>Delivery risk</th></tr></thead><tbody>{items.map(r=><tr key={r.id}><td><button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><DiscussionCount count={discussionCount('request',r.id)}/><small>{r.id} · {r.files} files</small></td><td>{accountLabel(r.account)}</td><td data-sort-value={r.due?Date.parse(r.due):undefined}>{date(r.due)}</td><td data-sort-value={r.forecast?Date.parse(r.forecast):undefined}>{date(r.forecast)}</td><td>{statusBadge(r.status,requestStatuses)}</td><td>{badge(r.risk)}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No matching requests.</div>}</div>;
  }
  function taskTable(items){
-  return <div className="table-wrap"><FilterTable><thead><tr><th>File / operation</th><th>Assignee</th><th>Due</th><th title="Estimated effort">Est.</th><th title="Recorded work time">Recorded</th><th>Status</th><th>Action</th></tr></thead><tbody>{items.map(t=>{const e=estimate(requestOf(t.request)?.account,t.type,t.pages);return <tr key={t.id}><td><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><small>{t.parentTask?'Subtask · ':''}{typeLabel(t.type)} · {t.id}</small></td><td>{parents.has(t.id)?'Subtasks only':canManage&&view==='Planning'?
+  return <div className="table-wrap"><FilterTable><thead><tr><th>File / operation</th><th>Assignee</th><th>Due</th><th title="Estimated effort">Est.</th><th title="Recorded work time">Recorded</th><th>Status</th><th>Action</th></tr></thead><tbody>{items.map(t=>{const e=estimate(requestOf(t.request)?.account,t.type,t.pages);return <tr key={t.id}><td><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><DiscussionCount count={discussionCount('task',t.id)}/><small>{t.parentTask?'Subtask · ':''}{typeLabel(t.type)} · {t.id}</small></td><td>{parents.has(t.id)?'Subtasks only':canManage&&view==='Planning'?
   <WorkflowOperator task={t} {...{people,suggestOperator}} disabled={isRunning(t.id)} save={fields=>changeTask(t.id,fields)}/>:
   t.person||'Unassigned'}</td><td data-sort-value={t.due?Date.parse(t.due):undefined}>{date(t.due)}</td><td>{parents.has(t.id)?'—':formatMinutes(e.minutes)}{!parents.has(t.id)&&e.source==='Historical'&&<small>Historical</small>}</td><td className="recorded-effort">{t.workflowGroup?'—':recordedEffort(t)}</td><td>{statusBadge(t.status)}</td><td>{taskAction(t)}</td></tr>;})}</tbody></FilterTable>{!items.length&&<div className="empty">No matching tasks.</div>}</div>;
  }
  function defectTable(items){
- return <div className="table-wrap"><FilterTable><thead><tr><th>Finding</th><th>Related request</th><th>Severity</th><th>Status</th></tr></thead><tbody>{items.map(d=><tr key={d.id}><td><button className="link record" onClick={()=>navigate('Defect',d.id)}>{d.title}</button><small>{d.id}</small></td><td><button className="link" onClick={()=>navigate('Request',d.request)}>{d.request}</button></td><td>{badge(d.severity)}</td><td>{badge(d.status)}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No findings to show.</div>}</div>;
+ return <div className="table-wrap"><FilterTable><thead><tr><th>Finding</th><th>Related request</th><th>Severity</th><th>Status</th></tr></thead><tbody>{items.map(d=><tr key={d.id}><td><button className="link record" onClick={()=>navigate('Defect',d.id)}>{d.title}</button><DiscussionCount count={discussionCount('defect',d.id)}/><small>{d.id}</small></td><td><button className="link" onClick={()=>navigate('Request',d.request)}>{d.request}</button></td><td>{badge(d.severity)}</td><td>{badge(d.status)}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No findings to show.</div>}</div>;
  }
  const canNavigate=name=>name==='Productivity'?role==='Manager':
   canManage||['Requests','My work','Defects','News feed'].includes(name)||canSeeResources&&name==='Planning';
  const heading={'News feed':['News feed','Find and revisit updates for your accounts.'],Productivity:['Team productivity','Review completed tasks, scheduled work, and shift utilization.'],Profile:[profile+'’s profile','Review recorded work sessions in your selected time zone.'],Teams:['Team organization','View team leads, subteams, and operator assignments.'],Reporting:['Reporting','Review request and task records saved in this workspace.'],Admin:['Admin console','Manage demo role permissions.'],Overview:['Delivery overview','Monitor commitments, available work, and quality in one place.'],Requests:['Requests','Manage project intake, effort estimates, and delivery commitments.'],Planning:['Team dispatch','Review ready work and choose an available operator.'],'My work':['My work','Review your assignments and record active work.'],Defects:['Escalations & defects','Review findings and trace them to the affected work.'],Request:[req?.title,req?.id+' · '+accountLabel(req?.account)],Task:[task?.file,task?.id+' · '+typeLabel(task?.type)],Defect:[defect?.title,defect?.id+' · Defect report']}[view];
  const visibleNewsAccounts=newsAccounts(state,accounts);
+ const discussionCount=(kind,id)=>state.discussions?.[kind+':'+id]?.length??0;
+ const mentionUsers=Object.entries(profiles).filter(([,person])=>person.active!==false&&person.disabled!==true).map(([name])=>name).sort();
  const discussionFor=key=>({
   entries:state.discussions?.[key]??[],
-  date:historyDate,
+  date:historyDate,mentionUsers,
   onPost:body=>{
    const entry={id:crypto.randomUUID(),author:profile,createdAt:Date.now(),body};
    setState(current=>({...current,discussions:{...current.discussions,
@@ -522,13 +524,13 @@ function App(){
    }}));
   },
  });
- const discussionKey=req?'request:'+req.id:task?'task:'+task.id:defect?'defect:'+defect.id:
-  'page:'+view+(['Profile','My work'].includes(view)?':'+profile:'');
+ const discussionKey=view==='Request'&&req?'request:'+req.id:view==='Task'&&task?'task:'+task.id:
+  view==='Defect'&&defect?'defect:'+defect.id:null;
  const newsProps={
   updates:(state.newsUpdates??sampleNews).filter(update=>visibleNewsAccounts.has(update.account))
    .sort((a,b)=>b.publishedAt-a.publishedAt),
   accounts:accounts.filter(account=>visibleNewsAccounts.has(account.id)),
-  discussionFor:id=>discussionFor('announcement:'+id),
+  discussionFor:id=>discussionFor('announcement:'+id), postedDate:value=>formatPostedDate(value,zone),
   receipts:state.newsReceipts??[],user:profile,date:historyDate,canPublish:role==='Manager',
   acknowledge:id=>{
    const timestamp=Date.now();
@@ -619,7 +621,7 @@ function App(){
  <div className="overview-grid overview-priority">
   <section className="panel attention"><div className="panel-header"><h2>Needs attention</h2></div>
    {riskSummary.map(r=><div className="attention-item" key={r.id}><div>
-    <button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button>
+    <button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><DiscussionCount count={discussionCount('request',r.id)}/>
     <small>{r.id} · Due {date(r.due)}</small>
    </div>{badge('At risk')}</div>)}
    {stats[2][1]>0&&<div className="attention-item"><div><button className="link record" onClick={()=>navigate('Planning')}>Unassigned work</button>
@@ -634,7 +636,7 @@ function App(){
  <section className="panel chart overview-quality"><div className="panel-header"><div><h2>Quality trend</h2><p>Confirmed defects per 100 inspected pages</p></div><span className="subtle">Last 4 weeks</span></div><div className="bars" aria-label="Example quality trend: 1.2, 0.9, 0.7, 0.6"><div className="chart-grid"/>{[1.2,.9,.7,.6].map((v,i)=><div className="bar-column" key={i}><div style={{height:(v/1.2)*86+'%'}} className="chart-bar"><span>{v.toFixed(1)}</span></div><small>Week {i+1}</small></div>)}</div></section></>}
 
  {view==='Productivity'&&role==='Manager'&&<Productivity workPlan={workPlan} tasks={allTasks} shifts={{...shiftDefaults,...shifts}} {...{timers,statuses,now,teamGroups,profiles,zone,toInstant,navigate,typeLabel,archivedFiles,timeOff,breakPlans,breakLogs,activeBreaks}}/>}
- {view==='Reporting'&&canManage&&<Reporting taskStatuses={statuses} {...{requests,tasks,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups,accountLabel}}/>}
+ {view==='Reporting'&&canManage&&<Reporting {...{discussionCount}} taskStatuses={statuses} {...{requests,tasks,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups,accountLabel}}/>}
  {view==='Overview'&&role==='Manager'&&<DefectPerformance records={defects} profiles={profiles} groups={teamGroups} accountLabel={accountLabel}/>}
  {view==='Requests'&&<section className="panel">{requestTable(requests)}</section>}
  {view==='Request'&&req&&<><section className="panel summary"><div><small>Account</small>{canManage?<AccountPicker
@@ -723,7 +725,7 @@ function App(){
  </div></>}
  {view==='My work'&&<><Breaks plans={breakPlans[profile]??[]} running={activeBreak} floatControl={activeBreak&&floating.control} dailyBreaks={dailyBreaks}
   {...{zone,toInstant,date,now,clock}} book={bookBreak} start={startBreak} end={endBreak} remove={cancelBreak}/>
- <section className="panel"><div className="panel-header filters">{tabs(['Table','Cards'],mode,setMode)}</div>{(()=>{const items=tasks.filter(t=>!parents.has(t.id)&&t.person===profile);return mode==='Table'?taskTable(items):<div className="task-cards">{items.map(t=><article key={t.id}><small>{typeLabel(t.type)} · {t.request}</small><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button>{statusBadge(t.status)}<p>{date(t.due)}</p>{taskAction(t)}</article>)}{!items.length&&<p className="empty">No matching tasks.</p>}</div>;})()}</section></>}
+ <section className="panel"><div className="panel-header filters">{tabs(['Table','Cards'],mode,setMode)}</div>{(()=>{const items=tasks.filter(t=>!parents.has(t.id)&&t.person===profile);return mode==='Table'?taskTable(items):<div className="task-cards">{items.map(t=><article key={t.id}><small>{typeLabel(t.type)} · {t.request}</small><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><DiscussionCount count={discussionCount('task',t.id)}/>{statusBadge(t.status)}<p>{date(t.due)}</p>{taskAction(t)}</article>)}{!items.length&&<p className="empty">No matching tasks.</p>}</div>;})()}</section></>}
  {view==='Task'&&task&&(task.deletedAt!=null||archivedFiles.has(task.fileId))&&<section className="panel"><p className="note">{task.deletedAt!=null?'This task was deleted.':'This task belongs to a deleted file.'}</p>
   <button className="link" onClick={()=>navigate('Request',task.request)}>Open related request</button></section>}
  {view==='Task'&&task&&task.deletedAt==null&&!archivedFiles.has(task.fileId)&&<><section className="panel details"><div className="panel-header"><div>{(taskIsParent||!editable(task))&&statusBadge(task.status)} <button className="link" onClick={()=>navigate('Request',task.request)}>{task.request}</button></div><div className="workflow-actions">{taskAction(task)}{canManage&&<WorkflowIconAction icon="×" danger label={'Delete task '+task.id} onClick={()=>confirmTaskDeletion([task.id])}/>}</div></div>
@@ -793,7 +795,7 @@ function App(){
   </div>
  </>}
  </>}
- {!dialog&&['Overview','Requests','Planning','My work','Defects','News feed','Reporting','Productivity','Teams','Admin','Profile','Request','Task','Defect'].includes(view)&&
+ {!dialog&&discussionKey&&
   <div className="panel discussion-panel"><Discussion key={discussionKey} {...discussionFor(discussionKey)}/></div>}
  </main><footer>Production Workspace <span>Prototype · Changes stay in this browser</span></footer>
  </div>

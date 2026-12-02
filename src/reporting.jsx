@@ -1,3 +1,4 @@
+import {DiscussionCount} from './discussion';
 import {ColumnFilter,KeywordInput,matchesKeyword,compareColumn} from './column-filters';
 import React, {useState} from 'react';
 import {estimate, formatMinutes, zones} from './data';
@@ -43,7 +44,7 @@ export function reportRows(requests,tasks,filters,view,taskStatuses,requestStatu
  });
 }
 
-export function Reporting({requests,tasks,taskStatuses,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups=groups,accountLabel=id=>id}){
+export function Reporting({requests,tasks,taskStatuses,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,discussionCount,teamGroups=groups,accountLabel=id=>id}){
  const [view,setView]=useState('Tasks');
  const [filters,setFilters]=useState({});
  const [keywords,setKeywords]=useState({});
@@ -116,7 +117,7 @@ export function Reporting({requests,tasks,taskStatuses,requestStatuses,taskTypes
     </ColumnFilter>;
    })()}
   </th>)}</tr></thead><tbody>{sorted.map(row=><tr key={row.id}>{columns.map(([key])=><td key={key}>{key==='title'?
-   <><button className="link record" onClick={()=>navigate(view==='Tasks'?'Task':'Request',row.id)}>{row.title??row.file}</button><small>{row.id}</small></>:
+   <><button className="link record" onClick={()=>navigate(view==='Tasks'?'Task':'Request',row.id)}>{row.title??row.file}</button><DiscussionCount count={discussionCount?.(view==='Tasks'?'task':'request',row.id)}/><small>{row.id}</small></>:
    ['due','createdAt','modifiedAt'].includes(key)?date(row[key]):key==='minutes'||key==='effort'?formatMinutes(row[key]==null?null:Math.round(row[key])):
    key==='account'?accountLabel(row.account):key==='type'?typeLabel(row.type):key==='typeIds'?row.typeIds.map(typeLabel).sort().join(', ')||'—':key==='status'?label(row.status):Array.isArray(row[key])?row[key].join(', ')||'—':row[key]||'—'}</td>)}</tr>)}</tbody></table>
    {!sorted.length&&<p className="empty">No records match these filters.</p>}</div>

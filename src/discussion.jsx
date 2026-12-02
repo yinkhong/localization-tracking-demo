@@ -1,7 +1,15 @@
 import React,{useState} from 'react';
 import {cleanRca,RichEditor,useRichEditors} from './rca';
 
-export function Discussion({entries=[],date,onPost}){
+export function DiscussionCount({count}){
+ if(!count)return null;
+ const label=count+(count===1?' comment':' comments');
+ return <span className="discussion-count" aria-label={label} title={label} role="img">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z M8 9h8 M8 12h5"/></svg>{count}
+ </span>;
+}
+
+export function Discussion({entries=[],date,onPost,mentionUsers}){
  const [writing,setWriting]=useState(false);
  return <section className="discussion" aria-label="Discussion">
   <div className="discussion-heading"><h2>Discussion <small>{entries.length}</small></h2>
@@ -14,11 +22,11 @@ export function Discussion({entries=[],date,onPost}){
     <div className="rca-content" dangerouslySetInnerHTML={{__html:cleanRca(entry.body,'Comment image')}}/>
    </div>
   </article>)}
-  {writing&&<CommentForm save={body=>{onPost(body);setWriting(false);}} cancel={()=>setWriting(false)}/>}
+  {writing&&<CommentForm save={body=>{onPost(body);setWriting(false);}} cancel={()=>setWriting(false)} mentionUsers={mentionUsers}/>}
  </section>;
 }
 
-function CommentForm({save,cancel}){
+function CommentForm({save,cancel,mentionUsers}){
  const editor=useRichEditors({comment:''},'Comment image');
  const {editors,pending,error,setError}=editor;
  return <form onSubmit={event=>{
@@ -30,7 +38,7 @@ function CommentForm({save,cancel}){
   if(field.textContent.trim().length>4000||body.length>3_500_000){setError('Keep comments under 4,000 characters and use smaller images.');return;}
   save(body);
  }}>
-  <RichEditor keyName="comment" label="Comment" editor={editor}/>
+  <RichEditor keyName="comment" label="Comment" editor={editor} mentionUsers={mentionUsers}/>
   {error&&<p role="alert" className="error">{error}</p>}
   <div className="actions"><button type="button" onClick={cancel}>Cancel</button><button className="primary" disabled={pending}>Post comment</button></div>
  </form>;
