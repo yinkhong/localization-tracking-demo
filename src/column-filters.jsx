@@ -1,3 +1,4 @@
+import {Icon} from './icons';
 import React,{useId,useLayoutEffect,useRef,useState} from 'react';
 
 export function matchesKeyword(value,keyword){
@@ -30,7 +31,7 @@ export function ColumnFilter({label,active,direction,onSort,children}){
     panel.style.left=Math.max(8,Math.min(anchor.left,window.innerWidth-256))+'px';
     panel.style.top=Math.min(anchor.bottom+5,Math.max(8,window.innerHeight-260))+'px';
     panel.style.maxHeight=(window.innerHeight-parseFloat(panel.style.top)-8)+'px';
-   }}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4h12M4 8h8m-6 4h4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></button>
+   }}><Icon name="list-filter" size={15}/></button>
   <div id={id} ref={popover} popover="auto" className="column-filter-menu" onClick={event=>event.stopPropagation()}>
    <strong>{label}</strong>
    {onSort&&<details className="column-sort">

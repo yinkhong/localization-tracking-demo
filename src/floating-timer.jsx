@@ -1,3 +1,4 @@
+import {Icon} from './icons';
 import React, {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import styles from './floating-timer.css?raw';
@@ -72,7 +73,7 @@ function TimerCard({timer,clock,dismiss,timerWindow}){
   <style>{styles}</style>
   <header className="work-timer-header">
    <span>{timer.title}{dismiss&&' · This tab'}</span>
-   {dismiss&&<button type="button" onClick={dismiss} className="work-timer-dismiss" aria-label="Hide floating timer">×</button>}
+   {dismiss&&<button type="button" onClick={dismiss} className="work-timer-dismiss" aria-label="Hide floating timer"><Icon name="x"/></button>}
   </header>
   <strong className="work-timer-task" title={timer.name}>{timer.name}</strong>
   {timer.deadlineLabel&&<div className="work-timer-meta" title={timer.detail}>

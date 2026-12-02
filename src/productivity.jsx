@@ -1,3 +1,4 @@
+import {Icon} from './icons';
 import {FilterTable} from './column-filters';
 import {scheduleLabel} from './auto-schedule';
 import React, {useState} from 'react';
@@ -116,14 +117,14 @@ export function Productivity({workPlan,tasks,timers,statuses,now,teamGroups,prof
    <div className="timeline-controls">
     <div className="segments" aria-label="Reporting period">{[['Day','Daily'],['Week','Weekly'],['Month','Monthly'],['Range','Date range']].map(([id,label])=>
      <button key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}>{label}</button>)}</div>
-    <button aria-label="Previous reporting period" onClick={()=>movePeriod(-1)}>‹</button>
+    <button aria-label="Previous reporting period" onClick={()=>movePeriod(-1)}><Icon name="chevron-left"/></button>
     <label>{mode==='Range'?'From':'Date'}<input type="date" value={day} onChange={event=>{
      if(event.target.value){setDay(event.target.value);if(event.target.value>customEnd)setCustomEnd(event.target.value);}
     }}/></label>
     {mode==='Range'&&<label>Through<input type="date" min={day} value={customEnd<day?day:customEnd} onChange={event=>{
      if(event.target.value>=day)setCustomEnd(event.target.value);
     }}/></label>}
-    <button aria-label="Next reporting period" onClick={()=>movePeriod(1)}>›</button>
+    <button aria-label="Next reporting period" onClick={()=>movePeriod(1)}><Icon name="chevron-right"/></button>
     <button onClick={()=>{const today=dayAt(Date.now(),zones[zone]);setDay(today);setCustomEnd(today);}}>Today</button>
     <label>Team<select value={team} onChange={event=>{setTeam(event.target.value);setMember('');}}>
      <option value="">All teams</option>{teams.map(name=><option key={name}>{name}</option>)}</select></label>

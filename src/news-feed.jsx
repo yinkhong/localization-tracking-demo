@@ -1,3 +1,4 @@
+import {Icon} from './icons';
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {Discussion,DiscussionCount} from './discussion';
 import {FilterTable} from './column-filters';
@@ -87,7 +88,7 @@ function NewsReader({update,receipt,log,date,acknowledge,close,account,discussio
    <div><h2 id={title}>{update.title}</h2>
     <p className="news-reader-meta">{account} <Urgency update={update}/> <PostedLabel {...{update,postedDate}}/></p>
    </div>
-   <button type="button" aria-label="Close update" autoFocus onClick={close}>×</button>
+   <button type="button" aria-label="Close update" autoFocus onClick={close}><Icon name="x"/></button>
   </header>
   <div className="news-reader-scroll" ref={scrollArea} tabIndex={0} aria-label="Update content">
    {update.bodyFormat==='rich'?

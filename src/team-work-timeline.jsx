@@ -1,3 +1,4 @@
+import {Icon} from './icons';
 import {FilterTable} from './column-filters';
 import React, {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {zones} from './data';
@@ -108,12 +109,12 @@ export function TeamWorkTimeline({day,people,team,teamGroups,events,shifts,timeO
    <div><h2>Team work timeline</h2>
     <p>{calendar(focusedDay.start,zone)} · {time(focusedDay.start,zone).split(' ').at(-1)}</p></div>
    <div className="timeline-controls">
-    <button aria-label="Previous timeline day" onClick={()=>jump(dayOffset(visibleDay,-1))}>‹</button>
-    <button aria-label="Next timeline day" onClick={()=>jump(dayOffset(visibleDay,1))}>›</button>
+    <button aria-label="Previous timeline day" onClick={()=>jump(dayOffset(visibleDay,-1))}><Icon name="chevron-left"/></button>
+    <button aria-label="Next timeline day" onClick={()=>jump(dayOffset(visibleDay,1))}><Icon name="chevron-right"/></button>
     <div className="timeline-zoom" aria-label="Horizontal zoom" title="Hold Shift and scroll to zoom">
-     <button aria-label="Zoom out" disabled={zoom===0} onClick={()=>changeZoom(-1)}>−</button>
+     <button aria-label="Zoom out" disabled={zoom===0} onClick={()=>changeZoom(-1)}><Icon name="minus"/></button>
      <output aria-label="Timeline resolution">{tickMinutes===60?'1 hour':tickMinutes+' min'}</output>
-     <button aria-label="Zoom in" disabled={zoom===steps.length-1} onClick={()=>changeZoom(1)}>+</button>
+     <button aria-label="Zoom in" disabled={zoom===steps.length-1} onClick={()=>changeZoom(1)}><Icon name="plus"/></button>
     </div>
     <button className="timeline-now-button" onClick={()=>{const instant=Date.now();jump(dayAt(instant,zones[zone]),instant);}}>Now</button>
    </div>
@@ -144,7 +145,7 @@ export function TeamWorkTimeline({day,people,team,teamGroups,events,shifts,timeO
      return <React.Fragment key={row.name}><div className="team-timeline-row">
       <div className="team-timeline-name"><button className="link" aria-expanded={isExpanded}
        aria-controls={isExpanded?detailId:undefined} onClick={()=>toggleMember(row.name)}>
-       <span aria-hidden="true" className="member-toggle">{isExpanded?'▾':'▸'}</span><span className="timeline-member-avatar" aria-hidden="true">{row.name.slice(0,1)}</span>{row.name}</button></div>
+       <span aria-hidden="true" className="member-toggle"><Icon name={isExpanded?'chevron-down':'chevron-right'} size={13}/></span><span className="timeline-member-avatar" aria-hidden="true">{row.name.slice(0,1)}</span>{row.name}</button></div>
       <div className="team-timeline-track">
        {absences.map((bar,index)=><div key={index} className="team-absence productivity-unavailable"
         style={{left:position(bar.start),width:position(bar.end)-position(bar.start)}} title={'Unavailable · '+bar.reason}>

@@ -1,3 +1,4 @@
+import {Icon} from './icons';
 import React,{useState} from 'react';
 import {cleanRca,RichEditor,useRichEditors} from './rca';
 
@@ -5,7 +6,7 @@ export function DiscussionCount({count}){
  if(!count)return null;
  const label=count+(count===1?' comment':' comments');
  return <span className="discussion-count" aria-label={label} title={label} role="img">
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z M8 9h8 M8 12h5"/></svg>{count}
+  <Icon name="message-square-text" size={15}/>{count}
  </span>;
 }
 

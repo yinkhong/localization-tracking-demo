@@ -1,3 +1,4 @@
+import {Icon} from './icons';
 import {FilterTable} from './column-filters';
 import React, {useEffect,useMemo,useState} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -32,21 +33,8 @@ const groups=[
  ['Production',['Planning','Productivity','Teams']],
  ['Quality & insights',['Defects','Reporting']],
 ];
-const navIcons={
- Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
- 'My work':'M5 5h14v14H5z M8 12l3 3 5-6',
- Requests:'M5 21V3h10l4 4v14z M9 11h6 M9 15h6',
- 'News feed':'M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h5',
- Planning:'M3 6h18v14H3z M3 10h18 M8 3v5 M16 3v5 M8 15h4',
- Productivity:'M3 20h18 M5 15h5 M9 10h7 M14 5h6',
- Teams:'M12 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M3 19v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2z M16 6a3 3 0 0 1 0 6 M18 14a4 4 0 0 1 3 4v1',
- Defects:'M12 3l9 9-9 9-9-9z M12 8v5 M12 16v.1',
- Reporting:'M4 20h16 M7 16V9 M12 16V4 M17 16v-5',
-};
-function NavigationIcon({name}){
- return <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
-  strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={navIcons[name]}/></svg>;
-}
+const navIcons={Overview:'home','My work':'list-checks',Requests:'file','News feed':'megaphone',
+ Planning:'calendar-clock',Productivity:'chart-no-axes-gantt',Teams:'users-round',Defects:'warning',Reporting:'bar-chart'};
 
 const palette={'Delayed':'amber','In progress':'blue','Under review':'blue','Ready':'green','On track':'green','Complete':'green','Trained':'green','Fits':'green','At risk':'red','Major':'red','Waiting':'amber','Paused':'amber','Does not fit':'amber','Open':'amber','Unscheduled':'gray','Closed':'green','Historical':'blue','Page-based':'green'};
 const badge = name => <span className={'badge '+(palette[name]||'gray')}><i/>{name}</span>;
@@ -575,7 +563,7 @@ function App(){
    {visible.map(name=>{
     const active=view===name||view==='Request'&&name==='Requests'||view==='Task'&&name===(role==='Operator'?'My work':'Requests')||view==='Defect'&&name==='Defects';
     return <button key={name} className={active?'current':undefined} aria-current={active?'page':undefined} onClick={()=>navigate(name)}>
-     <NavigationIcon name={name}/>{name}
+     <Icon name={navIcons[name]}/>{name}
     </button>;
    })}
   </div>;
@@ -609,7 +597,7 @@ function App(){
    {requestEstimate.unsizedFiles>0&&<small>{requestEstimate.unsizedFiles} created file(s) have no active or completed tasks.</small>}
   </div>
  </div>}
- <p>{heading?.[1]}</p></div>{(['Overview','Requests'].includes(view)&&canEditRequest(role))&&<button className="primary" onClick={()=>setDialog({kind:'request'})}>＋ New request</button>}{view==='Request'&&req&&canEditRequest(role)&&<button onClick={()=>setDialog({kind:'edit-request',id:req.id})}>Edit request</button>}{view==='Defects'&&<button className="primary" onClick={()=>setDialog({kind:'defect'})}>＋ New report</button>}</div>
+ <p>{heading?.[1]}</p></div>{(['Overview','Requests'].includes(view)&&canEditRequest(role))&&<button className="primary" onClick={()=>setDialog({kind:'request'})}><Icon name="plus"/> New request</button>}{view==='Request'&&req&&canEditRequest(role)&&<button onClick={()=>setDialog({kind:'edit-request',id:req.id})}>Edit request</button>}{view==='Defects'&&<button className="primary" onClick={()=>setDialog({kind:'defect'})}><Icon name="plus"/> New report</button>}</div>
  {workflowError&&<div className="workflow-error" role="alert"><span>{workflowError}</span><button aria-label="Dismiss error" onClick={()=>setWorkflowError('')}>Dismiss</button></div>}
  {activeTask&&<div className="timer"><div>{badge('In progress')} <button className="link" onClick={()=>navigate('Task',activeTask.id)}>{activeTask.file} · {typeLabel(activeTask.type)}</button></div>
  <div><strong>{clock(elapsed)}</strong>
@@ -662,7 +650,7 @@ function App(){
  <div className="panel-header request-toolbar">
  {tabs(['Files & workflows','Kanban view','Escalations & defects',...(canSeeActivity?['Activity log']:[])],projectTab==='Tasks'?'Files & workflows':projectTab,setProjectTab)}
  {projectTab==='Escalations & defects'&&<button onClick={()=>setDialog({kind:'defect',request:req.id})}>New report</button>}
- {canManage&&['Tasks','Files & workflows','Kanban view'].includes(projectTab)&&<button className="primary" onClick={()=>setDialog({kind:'newfile',request:req.id})}>＋ Add file</button>}
+ {canManage&&['Tasks','Files & workflows','Kanban view'].includes(projectTab)&&<button className="primary" onClick={()=>setDialog({kind:'newfile',request:req.id})}><Icon name="plus"/> Add file</button>}
  </div>
  {projectTab==='Activity log'&&canSeeActivity&&<ActivityLog key={req.id} entries={activity.filter(entry=>entry.requestIds.includes(req.id))} date={historyDate}/>}
  {projectTab==='Escalations & defects'&&<section className="panel">{defectTable(defects.filter(d=>d.request===req.id))}</section>}
@@ -739,7 +727,7 @@ function App(){
  <section className="panel"><div className="panel-header filters">{tabs(['Table','Cards'],mode,setMode)}</div>{(()=>{const items=tasks.filter(t=>!parents.has(t.id)&&t.person===profile);return mode==='Table'?taskTable(items):<div className="task-cards">{items.map(t=><article key={t.id}><small>{typeLabel(t.type)} · {t.request}</small><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><DiscussionCount count={discussionCount('task',t.id)}/>{statusBadge(t.status)}<p>{date(t.due)}</p>{taskAction(t)}</article>)}{!items.length&&<p className="empty">No matching tasks.</p>}</div>;})()}</section></>}
  {view==='Task'&&task&&(task.deletedAt!=null||archivedFiles.has(task.fileId))&&<section className="panel"><p className="note">{task.deletedAt!=null?'This task was deleted.':'This task belongs to a deleted file.'}</p>
   <button className="link" onClick={()=>navigate('Request',task.request)}>Open related request</button></section>}
- {view==='Task'&&task&&task.deletedAt==null&&!archivedFiles.has(task.fileId)&&<><section className="panel details"><div className="panel-header"><div>{(taskIsParent||!editable(task))&&statusBadge(task.status)} <button className="link" onClick={()=>navigate('Request',task.request)}>{task.request}</button></div><div className="workflow-actions">{taskAction(task)}{canManage&&<WorkflowIconAction icon="×" danger label={'Delete task '+task.id} onClick={()=>confirmTaskDeletion([task.id])}/>}</div></div>
+ {view==='Task'&&task&&task.deletedAt==null&&!archivedFiles.has(task.fileId)&&<><section className="panel details"><div className="panel-header"><div>{(taskIsParent||!editable(task))&&statusBadge(task.status)} <button className="link" onClick={()=>navigate('Request',task.request)}>{task.request}</button></div><div className="workflow-actions">{taskAction(task)}{canManage&&<WorkflowIconAction icon="trash" danger label={'Delete task '+task.id} onClick={()=>confirmTaskDeletion([task.id])}/>}</div></div>
  <div className="properties"><div><small>Account</small><strong>{accountLabel(requestOf(task.request)?.account)}</strong></div><div><small>Assignee</small>{taskIsParent?<strong>Subtasks only</strong>:canManage?<WorkflowOperator {...{task,people,suggestOperator}} label="Task assignee"
   disabled={isRunning(task.id)} save={fields=>changeTask(task.id,fields)}/>:<strong>{task.person||'Unassigned'}</strong>}</div><div><small>Due</small>{canManage?<InlineDue task={task} zone={zone} showError={setWorkflowError} localValue={localValue} toInstant={toInstant} save={fields=>changeTask(task.id,fields)}/>:<strong>{date(task.due)}</strong>}</div>
  {canManage&&<div><small>Task type</small>{task.parentTask?<strong>{typeLabel(task.type)}</strong>:<TaskTypePicker value={task.type} taskTypes={taskTypes} editor={taskTypeEditor} disabled={isRunning(task.id)} onChange={type=>changeTask(task.id,{type})}/>}</div>}
@@ -761,7 +749,7 @@ function App(){
   {correctionAccess[role]&&!taskIsParent&&<CorrectTime key={task.id} {...{task,people,zone,toInstant,localValue}}
    running={timers.find(timer=>timer.id===task.id)} date={historyDate} save={saveCorrection}/>}
  </SessionList>
- {(canManage||taskIsParent)&&<section className="panel"><div className="panel-header"><h2>Subtasks</h2>{canManage&&<WorkflowIconAction icon="+" label={'Add subtask to '+task.id} disabled={!canAddSubtask(task)}
+ {(canManage||taskIsParent)&&<section className="panel"><div className="panel-header"><h2>Subtasks</h2>{canManage&&<WorkflowIconAction icon="plus" label={'Add subtask to '+task.id} disabled={!canAddSubtask(task)}
   onClick={()=>addSubtask(workflowFiles.find(file=>file.id===task.fileId),task)}/>}</div>
   {fileWorkflows(workflowFiles.filter(file=>file.id===task.fileId),requestOf(task.request),task.id)}</section>}
  <section className="panel"><div className="panel-header"><h2>Related defects</h2><button onClick={()=>setDialog({kind:'defect',request:task.request,task:task.id})}>New report</button></div>{defectTable(defects.filter(d=>d.task===task.id||d.relatedTasks?.includes(task.id)))}</section></>}
@@ -812,7 +800,7 @@ function App(){
  </div>
  {notice&&<div className="toast" role="status">{notice}</div>}
  {dialog&&dialog.kind!=='defect'&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setDialog(null);}}><div className={'modal '+(dialog.kind==='rank'?'wide':'')} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
- <div className="dialog-head"><h2 id="dialog-title">{{request:'New request','edit-request':'Edit request',rank:'Ranked operator suggestions',timer:'Another timer is running',newfile:'Add file',renamefile:'Rename file',deletefile:'Delete file','confirm-due':'Update subtask due dates?','bulk-edit':'Set '+bulkWorkflowFields[dialog.field]+' for selected tasks','delete-tasks':tasksToDelete.length===1?'Delete task?':'Delete selected tasks?','confirm-task-move':'Change task type and move?',newtask:dialog.parent?'Add subtask':'Add file task'}[dialog.kind]}</h2><button aria-label="Close dialog" onClick={()=>setDialog(null)}>×</button></div>
+ <div className="dialog-head"><h2 id="dialog-title">{{request:'New request','edit-request':'Edit request',rank:'Ranked operator suggestions',timer:'Another timer is running',newfile:'Add file',renamefile:'Rename file',deletefile:'Delete file','confirm-due':'Update subtask due dates?','bulk-edit':'Set '+bulkWorkflowFields[dialog.field]+' for selected tasks','delete-tasks':tasksToDelete.length===1?'Delete task?':'Delete selected tasks?','confirm-task-move':'Change task type and move?',newtask:dialog.parent?'Add subtask':'Add file task'}[dialog.kind]}</h2><button aria-label="Close dialog" onClick={()=>setDialog(null)}><Icon name="x"/></button></div>
  {dialog.kind==='edit-request'&&req?.id===dialog.id&&canEditRequest(role)&&<EditRequestForm key={req.id+':'+zone} request={req} zone={zone} save={fields=>{
   commit('Edited request',(current,timestamp)=>{
    if(!canEditRequest(current.profiles[current.profile]?.role))return current;
@@ -926,7 +914,7 @@ function App(){
  <label>Page count<input name="pages" type="number" min="1" max="100000" placeholder="Optional"/></label>
  <div className="actions"><button type="submit" className="primary">{dialog.parent?'Add subtask':'Add task'}</button></div></form>}
  {dialog.kind==='timer'&&<><p>Pause or complete <strong>{activeTask?.file}</strong> before starting {dialog.target.file}.</p><div className="actions"><button onClick={()=>setDialog(null)}>Cancel</button><button className="primary" onClick={()=>stop()}>Pause current timer</button></div></>}
- {dialog.kind==='rank'&&(()=>{const t=dialog.task,account=requestOf(t.request)?.account,e=estimate(account,t.type,t.pages);return <><p>{t.file} · {accountLabel(account)} · {formatMinutes(e.minutes)} · Due {date(t.due)}</p><div className="table-wrap"><FilterTable><thead><tr><th>Operator</th><th>Account training</th><th>Free before due</th><th>Earliest start</th><th>Due fit</th><th></th></tr></thead><tbody>{operatorRanking(account,t.due,e.minutes,profiles).map(p=><tr key={p.name}><td>{p.name}</td><td>{badge(p.trained?'Trained':'Untrained')}</td><td>{formatMinutes(p.free)}</td><td data-sort-value={p.free>0?Date.parse(p.start):undefined}>{p.free>0?short(p.start):'—'}</td><td>{badge(p.fits==null?'Unknown':p.fits?'Fits':'Does not fit')}</td><td><button onClick={()=>{changeTask(t.id,{person:p.name});setDialog(null);setNotice('Assigned to '+p.name);}}>Assign</button></td></tr>)}</tbody></FilterTable></div><p className="note">Sample calendars rank by account training, then free time before due, then earliest start.</p></>;})()}
+ {dialog.kind==='rank'&&(()=>{const t=dialog.task,account=requestOf(t.request)?.account,e=estimate(account,t.type,t.pages);return <><p>{t.file} · {accountLabel(account)} · {formatMinutes(e.minutes)} · Due {date(t.due)}</p><div className="table-wrap"><FilterTable><thead><tr><th>Operator</th><th>Account training</th><th>Free before due</th><th>Earliest start</th><th>Due fit</th><th></th></tr></thead><tbody>{operatorRanking(account,t.due,e.minutes,profiles).map(p=><tr key={p.name}><td>{p.name}</td><td>{badge(p.trained?'Trained':'Untrained')}</td><td>{formatMinutes(p.free)}</td><td data-sort-value={p.free>0?Date.parse(p.start):undefined}>{p.free>0?short(p.start):'—'}</td><td>{badge(p.fits==null?'Unknown':p.fits?'Fits':'Does not fit')}</td><td><button onClick={()=>{changeTask(t.id,{person:p.name});setDialog(null);setNotice('Assigned to '+p.name);}}><Icon name="user-round-plus"/> Assign</button></td></tr>)}</tbody></FilterTable></div><p className="note">Sample calendars rank by account training, then free time before due, then earliest start.</p></>;})()}
 
  </div></div>}
  </div>;

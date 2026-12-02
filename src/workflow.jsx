@@ -1,3 +1,4 @@
+import {Icon} from './icons';
 import {DiscussionCount} from './discussion';
 import {FilterTable} from './column-filters';
 import {prerequisiteGroups} from './workflow-order';
@@ -252,8 +253,7 @@ export const bulkWorkflowFields={type:'Type',person:'Assignee',status:'Status',p
 export function WorkflowIconAction({icon,label,onClick,disabled=false,danger=false}){
  return <button type="button" className={'workflow-icon'+(danger?' file-danger':'')}
   title={label} aria-label={label} onClick={onClick} disabled={disabled}>
-  {icon==='person'?<span className="operator-person-icon" aria-hidden="true"/>:
-   <span aria-hidden="true">{icon}</span>}
+  <Icon name={icon}/>
  </button>;
 }
 
@@ -261,7 +261,7 @@ export function WorkflowOperator({task,people,disabled,suggestOperator,save,labe
  return <div className="workflow-operator">
   <TaskSelect label={label} value={task.person||''} options={[[ '', 'Unassigned' ],...people]}
    disabled={disabled} save={person=>save({person})}/>
-  <WorkflowIconAction icon="person" label={'Suggest operator for '+task.id} disabled={disabled}
+  <WorkflowIconAction icon="user-round-search" label={'Suggest operator for '+task.id} disabled={disabled}
    onClick={()=>suggestOperator(task)}/>
  </div>;
 }
@@ -298,7 +298,7 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
    <span aria-live="polite">{selectedIds.length} selected</span>
    {Object.entries(bulkWorkflowFields).map(([field,label])=><button type="button" key={field} onClick={()=>editSelected(selectedIds,field)}>{label}</button>)}
    <button type="button" className="file-danger" onClick={()=>deleteTasks(selectedIds)}>Delete</button>
-   <button type="button" aria-label="Clear task selection" onClick={()=>select(selectedIds,false)}>×</button>
+   <button type="button" aria-label="Clear task selection" onClick={()=>select(selectedIds,false)}><Icon name="x"/></button>
   </div>}
   {files.map(file=>{
   const items=tasks.filter(task=>task.fileId===file.id);
@@ -319,7 +319,7 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
    <summary hidden={Boolean(parentId)}>
     <strong>{file.name}</strong>
     {canManage&&<button type="button" className="file-rename" title="Rename file" aria-label={'Rename file '+file.name}
-     onClick={event=>{event.preventDefault();event.stopPropagation();editFile(file);}}>✎</button>}
+     onClick={event=>{event.preventDefault();event.stopPropagation();editFile(file);}}><Icon name="pencil"/></button>}
     <span className="file-progress">{leaves.filter(task=>statusGroup(statuses,task.status)==='Complete').length} / {leaves.length} complete</span>
     {canManage&&<button type="button" className="file-delete file-danger" aria-label={'Delete file '+file.name}
      onClick={event=>{event.preventDefault();event.stopPropagation();deleteFile(file);}}>Delete</button>}
@@ -372,8 +372,8 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
          const direction=event.key==='ArrowDown'?1:-1;
          const other=siblings[index+direction];
          if(other){event.preventDefault();moveTask(file.id,task.id,other.id,direction>0?'after':'before');}
-        }}>⠿</button>}
-       <button className="link record" onClick={()=>openTask(task.id)}>{typeLabel(task.type)}{task.workflowGroup?' group':''} <span aria-hidden="true">↗</span></button><DiscussionCount count={taskDiscussionCount?.(task.id)}/>
+        }}><Icon name="grip"/></button>}
+       <button className="link record" onClick={()=>openTask(task.id)}>{typeLabel(task.type)}{task.workflowGroup?' group':''} <Icon name="arrow-up-right" size={13}/></button><DiscussionCount count={taskDiscussionCount?.(task.id)}/>
        {!task.workflowGroup&&<small>{parent?'Parent task · ':''}{task.id}</small>}
        {parentTask&&!parentId&&<small className="workflow-relation child-relation">
         <button type="button" className="link" onClick={()=>openTask(parentTask.id)}>
@@ -388,7 +388,7 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
         <span>{blocked?'Waiting':'After'}</span>{predecessors.map(id=><span className="workflow-dependency" key={id}>
          {linkedTask(id)}{canManage&&task.dependsOn===id&&<button type="button" className="dependency-remove"
           aria-label={'Remove prerequisite '+id+' from '+task.id} title="Remove prerequisite"
-          onClick={()=>removeDependency(task.id,id)}>×</button>}
+          onClick={()=>removeDependency(task.id,id)}><Icon name="x"/></button>}
         </span>)}</small>}
       </div></td>
       <td>{canManage&&!task.parentTask?<TaskTypePicker label={'Task type · '+task.id} value={task.type} {...{taskTypes}} disabled={locked(task.id)} editor={taskTypeEditor} onChange={type=>save({type})}/>:typeLabel(task.type)}</td>
@@ -398,14 +398,14 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
       <td>{parent?'—':formatMinutes(effort.minutes)}{!parent&&effort.source==='Historical'&&<small>Historical</small>}</td>
       <td className="recorded-effort">{task.workflowGroup?'—':recordedEffort(task)}</td>
       <td>{!parent&&editable(task)?<TaskStatus task={task} statuses={statuses} locked={locked(task.id)} blocked={blocked} save={save} editor={taskStatusEditor}/>:statusBadge(task.status)}</td>
-      <td><div className="workflow-actions">{taskAction(task)}{canManage&&<WorkflowIconAction icon="+" label={'Add subtask to '+task.id} disabled={!canAddSubtask(task)} onClick={()=>addSubtask(file,task)}/>}
-       {canManage&&!task.workflowGroup&&<WorkflowIconAction icon="×" danger label={'Delete task '+task.id} onClick={()=>deleteTasks([task.id])}/>}</div></td>
+      <td><div className="workflow-actions">{taskAction(task)}{canManage&&<WorkflowIconAction icon="plus" label={'Add subtask to '+task.id} disabled={!canAddSubtask(task)} onClick={()=>addSubtask(file,task)}/>}
+       {canManage&&!task.workflowGroup&&<WorkflowIconAction icon="trash" danger label={'Delete task '+task.id} onClick={()=>deleteTasks([task.id])}/>}</div></td>
      </tr>;
     })}</tbody>
    </FilterTable></div>:<p className="empty">{parentId?'No subtasks yet.':'No operations in this workflow yet.'}</p>}
    {canManage&&drag?.file===file.id&&<div className="root-drop" onDragOver={event=>event.preventDefault()}
     onDrop={event=>drop(file,event,null,'root')}>Drop here to make a top-level task</div>}
-   {canManage&&!parentId&&<div className="workflow-footer"><button onClick={()=>addTask(file)}>＋ Add task</button></div>}
+   {canManage&&!parentId&&<div className="workflow-footer"><button onClick={()=>addTask(file)}><Icon name="plus"/> Add task</button></div>}
   </details>;
  })}</div>;
 }
