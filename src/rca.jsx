@@ -9,7 +9,10 @@ export const rcaSections = [
  ['preventive','Preventive actions'],
 ];
 const imageData = /^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/]+=*$/i;
-const allowedTags = new Set(['B','STRONG','I','EM','U','BR','P','DIV','UL','OL','LI','H3','H4','BLOCKQUOTE','TABLE','CAPTION','THEAD','TBODY','TFOOT','TR','TH','TD']);
+const allowedTags = new Set(['B','STRONG','I','EM','U','BR','P','DIV','UL','OL','LI','H1','H2','H3','H4','BLOCKQUOTE','SPAN','MARK','CODE','PRE','S','STRIKE','HR','TABLE','CAPTION','THEAD','TBODY','TFOOT','TR','TH','TD']);
+const textColors={Default:'',Teal:'#19645b',Blue:'#2751a6',Red:'#a1273a',Purple:'#68419b'};
+const highlights={None:'',Yellow:'#fff0a8',Mint:'#d9f3e9',Blue:'#deebff',Pink:'#fce0e6'};
+const allowedColors=new Set(['#202526',...Object.values(textColors),...Object.values(highlights)].filter(Boolean));
 const maxImages = 5;
 const maxImageBytes = 500000;
 
@@ -23,7 +26,7 @@ export function cleanRca(markup='',imageLabel='Incident evidence') {
   if(['SCRIPT','STYLE','IFRAME','OBJECT','SVG','MATH','TEMPLATE'].includes(source.tagName))return;
   if(source.tagName==='IMG'){
    const src=source.getAttribute('src');
-   if(imageData.test(src??'')){
+   if(imageData.test(src??'')&&src.length<=Math.ceil(maxImageBytes/3)*4+40&&output.querySelectorAll('img').length<maxImages){
     const image=document.createElement('img');
     image.src=src;
     image.alt=(source.getAttribute('alt')||imageLabel).slice(0,160);
@@ -31,7 +34,16 @@ export function cleanRca(markup='',imageLabel='Incident evidence') {
    }
    return;
   }
-  const element=allowedTags.has(source.tagName)?document.createElement(source.tagName):target;
+  const tag=source.tagName==='FONT'?'SPAN':source.tagName;
+  const element=allowedTags.has(tag)?document.createElement(tag):target;
+  if(element!==target){
+   for(const property of ['color','backgroundColor']){
+    const raw=source.style?.[property]||(property==='color'?source.getAttribute('color'):'');
+    const rgb=/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(raw??'');
+    const hex=rgb?'#'+rgb.slice(1).map(value=>Number(value).toString(16).padStart(2,'0')).join(''):(raw??'').toLowerCase();
+    if(allowedColors.has(hex))element.style[property]=hex;
+   }
+  }
   if(element!==target)target.append(element);
   for(const child of source.childNodes)append(child,element);
  }
@@ -104,7 +116,11 @@ export function useRichEditors(original,imageLabel='Incident evidence'){
    range=document.createRange();range.selectNodeContents(editor);range.collapse(false);
   }
   selection.addRange(range);
-  document.execCommand(command,false,value);
+  if(command==='inlineCode'){
+   const code=document.createElement('code');
+   code.textContent=selection.toString()||'code';
+   document.execCommand('insertHTML',false,code.outerHTML);
+  }else document.execCommand(command,false,value);
   remember(key);
  }
  function remember(key){
@@ -145,9 +161,22 @@ export function RichEditor({keyName:key,label,editor,allowTable=false}){
   edit(key,'insertHTML','<table><thead><tr>'+heading+'</tr></thead><tbody>'+row.repeat(rows)+'</tbody></table><p><br></p>');
   setTableSize(null);
  }
- return    <div className="editor">
-    <div className="editor-tools">{[['Bold','bold'],['Italic','italic'],['List','insertUnorderedList']].map(([name,command])=>
-     <button type="button" key={command} onMouseDown={e=>e.preventDefault()} onClick={()=>edit(key,command)}>{name}</button>)}
+ function choose(label,options,apply){
+  return <select aria-label={label+' in '+labelText} title={label} value="" onChange={event=>apply(event.target.value)}>
+   <option value="" disabled>{label}</option>
+   {Object.entries(options).map(([name,value])=><option key={name} value={value||'reset'}>{name}</option>)}
+  </select>;
+ }
+ const labelText=label;
+ return <div className="editor">
+    <div className="editor-tools" role="group" aria-label={'Formatting for '+label}>
+     {choose('Style',{Paragraph:'P','Heading 1':'H1','Heading 2':'H2','Heading 3':'H3','Heading 4':'H4',Quote:'BLOCKQUOTE','Code block':'PRE'},value=>edit(key,'formatBlock',value))}
+     {[['Bold','bold','B'],['Italic','italic','𝑰'],['Underline','underline','U̲'],['Strikethrough','strikeThrough','S̶'],
+       ['Bulleted list','insertUnorderedList','•≡'],['Numbered list','insertOrderedList','1≡'],['Inline code','inlineCode','</>']].map(([name,command,icon])=>
+      <button type="button" key={command} aria-label={name} title={name} onMouseDown={event=>event.preventDefault()}
+       onClick={()=>edit(key,command)}>{icon}</button>)}
+     {choose('Text color',textColors,value=>edit(key,'foreColor',value==='reset'?'#202526':value))}
+     {choose('Highlight',highlights,value=>edit(key,'hiliteColor',value==='reset'?'transparent':value))}
      <label className="insert-image">Insert image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple
       aria-label={'Insert image in '+label} disabled={pending} onChange={e=>{insertImages(key,[...e.target.files]);e.target.value='';}}/></label>
      {allowTable&&<button type="button" aria-expanded={Boolean(tableSize)} onMouseDown={event=>event.preventDefault()}
@@ -163,7 +192,15 @@ export function RichEditor({keyName:key,label,editor,allowTable=false}){
      ref={refs.current[key]} onKeyUp={()=>remember(key)} onMouseUp={()=>remember(key)} onBlur={()=>remember(key)}
      onDrop={e=>{e.preventDefault();insertImages(key,[...e.dataTransfer.files]);}}
      onPaste={e=>{e.preventDefault();const files=[...e.clipboardData.files];if(files.length)insertImages(key,files);
-      else document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));}}/>
+      else{
+       const html=e.clipboardData.getData('text/html');
+       if(html){
+        const sanitized=document.createElement('template');
+        sanitized.innerHTML=cleanRca(html);
+        sanitized.content.querySelectorAll('img').forEach(image=>image.remove());
+        document.execCommand('insertHTML',false,sanitized.innerHTML);
+       }else document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));
+      }}}/>
    </div>;
 }
 
@@ -182,7 +219,7 @@ export function DefectForm({requests,tasks,config,save,cancel,reviewers,canRevie
   if(pending)return;
   const fields=new FormData(event.currentTarget);
   const content=Object.fromEntries(rcaSections.map(([key])=>[key,cleanRca(editors.current[key].innerHTML)]));
-  if(!fields.get('title').trim()||(!editors.current.description.textContent.trim()&&!editors.current.description.querySelector('img'))){
+  if(!fields.get('title').trim()||(!editors.current.description.textContent.trim()&&!editors.current.description.querySelector('img,table'))){
    setError('Enter a title and an incident summary or image.');return;
   }
   save({...content,title:fields.get('title').trim(),filePath:fields.get('filePath').trim(),request,task,relatedTasks:relatedTasks.filter(id=>id!==task),
@@ -215,7 +252,7 @@ export function DefectForm({requests,tasks,config,save,cancel,reviewers,canRevie
    </label>)}</div>
   </details>}
   {rcaSections.map(([key,label])=><section key={key}><h2>{label}</h2>
-   <RichEditor {...{keyName:key,label,editor}}/></section>)}
+   <RichEditor {...{keyName:key,label,editor}} allowTable/></section>)}
   {error&&<p className="error" role="alert">{error}</p>}
   <div className="actions"><button type="button" onClick={cancel}>Cancel</button><button className="primary" disabled={pending}>Save RCA report</button></div>
  </form>;

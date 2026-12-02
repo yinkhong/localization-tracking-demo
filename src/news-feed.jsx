@@ -1,4 +1,5 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
+import {Discussion} from './discussion';
 import {FilterTable} from './column-filters';
 import {newsUrgencies} from './news-data';
 import {cleanRca,RichEditor,useRichEditors} from './rca';
@@ -48,7 +49,7 @@ function NewsEditor({accounts,publish,close}){
  </form>;
 }
 
-function NewsReader({update,receipt,log,date,acknowledge,close,account}){
+function NewsReader({update,receipt,log,date,acknowledge,close,account,discussion}){
  const dialog=useRef(null),scrollArea=useRef(null),end=useRef(null);
  const [reachedEnd,setReachedEnd]=useState(false);
  const title=useId();
@@ -88,17 +89,21 @@ function NewsReader({update,receipt,log,date,acknowledge,close,account}){
     <div className="rca-content" dangerouslySetInnerHTML={{__html:cleanRca(update.body,'Update image')}}/>:
     <p className="news-body">{update.body}</p>}
    <div ref={end} className="news-end-marker" aria-hidden="true"/>
-   {receipt?<p className="news-receipt">Acknowledged by {receipt.user} · {date(receipt.acknowledgedAt)}</p>:
-    reachedEnd&&<button className="primary" type="button" onClick={()=>acknowledge(update.id)}>Acknowledge</button>}
+
    {log&&<details className="news-log"><summary>Acknowledgment log ({log.length})</summary>
     {log.length?<ul>{log.map(item=><li key={item.user}>{item.user} · {date(item.acknowledgedAt)}</li>)}</ul>:
      <p className="news-meta">No acknowledgments yet.</p>}
    </details>}
+   {discussion&&<Discussion {...discussion}/>}
   </div>
+  {(receipt||reachedEnd)&&<footer className="news-reader-footer">
+   {receipt?<p className="news-receipt">Acknowledged by {receipt.user} · {date(receipt.acknowledgedAt)}</p>:
+    <button className="primary" type="button" onClick={()=>acknowledge(update.id)}>Acknowledge</button>}
+  </footer>}
  </dialog>;
 }
 
-export function NewsFeed({updates,accounts,receipts,user,date,canPublish,acknowledge,publish,openArchive,landing=false}){
+export function NewsFeed({updates,accounts,receipts,user,date,canPublish,acknowledge,publish,openArchive,discussionFor,landing=false}){
  const [showForm,setShowForm]=useState(false);
  const [openedId,setOpenedId]=useState(null);
  const opened=updates.find(update=>update.id===openedId);
@@ -115,7 +120,7 @@ export function NewsFeed({updates,accounts,receipts,user,date,canPublish,acknowl
   {!landing&&showForm&&canPublish&&<NewsEditor {...{accounts,publish}} close={()=>setShowForm(false)}/>}
   {landing?(pending.length?<div className="news-cards">
    {pending.map(update=><article key={update.id} className="news-card">
-    <button type="button" className="news-card-open" onClick={()=>setOpenedId(update.id)}>
+    <button type="button" className="news-card-open" title={update.title} onClick={()=>setOpenedId(update.id)}>
      <span className="news-card-title">{update.title}</span>
      <span className="news-card-account">{accountLabel(update.account)}</span>
      <span className="news-card-urgency"><Urgency update={update}/></span>
@@ -134,7 +139,7 @@ export function NewsFeed({updates,accounts,receipts,user,date,canPublish,acknowl
     })}</tbody>
    </FilterTable>
   </div>:<p className="empty">No account updates yet.</p>}
-  {opened&&<NewsReader key={opened.id} update={opened} receipt={mine.get(opened.id)} account={accountLabel(opened.account)}
+  {opened&&<NewsReader key={opened.id} update={opened} receipt={mine.get(opened.id)} discussion={discussionFor?.(opened.id)} account={accountLabel(opened.account)}
    log={canPublish&&!landing?receipts.filter(item=>item.updateId===opened.id):null} {...{date,acknowledge}} close={()=>setOpenedId(null)}/>}
  </section>;
 }

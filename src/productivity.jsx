@@ -13,7 +13,7 @@ const namesForTeam = (groups,team) => [...new Set(groups.filter(group=>group.tea
 const metrics = ['completed','scheduled','worked','capacity','used','planned'];
 const total = rows => Object.fromEntries(metrics.map(key=>[key,rows.reduce((sum,row)=>sum+row[key],0)]));
 
-export function ShiftSettings({people,profiles,shifts,save,timeOff,updateTimeOff}){
+export function ShiftSettings({people,profiles,shifts,save,timeOff,updateTimeOff,viewerZone}){
  const [selection,setSelection]=useState(people[0]);
  const member=people.includes(selection)?selection:people[0];
  if(!member)return null;
@@ -22,7 +22,7 @@ export function ShiftSettings({people,profiles,shifts,save,timeOff,updateTimeOff
   <label>Team member<select value={member} onChange={event=>setSelection(event.target.value)}>
    {people.map(name=><option key={name}>{name}</option>)}</select></label></div>
   <ShiftForm key={member} shift={shifts[member]??defaultShift(profiles[member].zone)} save={value=>save(member,value)}/>
-  <TimeOff key={member+':leave'} zone={shifts[member]?.zone??profiles[member].zone} entries={timeOff[member]??[]}
+  <TimeOff key={member+':leave:'+viewerZone} zone={viewerZone} entries={timeOff[member]??[]}
    update={change=>updateTimeOff(member,change)}/>
  </section>;
 }
@@ -55,7 +55,7 @@ function ShiftForm({shift,save}){
 function TimeOff({zone,entries,update}){
  const [error,setError]=useState('');
  return <div className="time-off-settings">
-  <h3>Time off</h3><p>Full days in the member’s shift time zone ({zoneCode(zone)}).</p>
+  <h3>Time off</h3><p>Full days in your profile time zone ({zones[zone]}).</p>
   <form className="timeline-controls" onSubmit={event=>{
    event.preventDefault();
    const form=event.currentTarget;

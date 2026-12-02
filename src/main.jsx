@@ -21,6 +21,7 @@ import {correctTaskTime,defaultCorrectionAccess,planBreak,todayBreaks} from './t
 import {updateTaskDueDates} from './task-due';
 import {planWork} from './auto-schedule';
 import {useFloatingTimer} from './floating-timer';
+import {Discussion} from './discussion';
 import {NewsFeed} from './news-feed';
 import {acknowledgeNews,newsAccounts,publishNews,sampleNews} from './news-data';
 import './style.css';
@@ -511,10 +512,23 @@ function App(){
   canManage||['Requests','My work','Defects','News feed'].includes(name)||canSeeResources&&name==='Planning';
  const heading={'News feed':['News feed','Find and revisit updates for your accounts.'],Productivity:['Team productivity','Review completed tasks, scheduled work, and shift utilization.'],Profile:[profile+'’s profile','Review recorded work sessions in your selected time zone.'],Teams:['Team organization','View team leads, subteams, and operator assignments.'],Reporting:['Reporting','Review request and task records saved in this workspace.'],Admin:['Admin console','Manage demo role permissions.'],Overview:['Delivery overview','Monitor commitments, available work, and quality in one place.'],Requests:['Requests','Manage project intake, effort estimates, and delivery commitments.'],Planning:['Team dispatch','Review ready work and choose an available operator.'],'My work':['My work','Review your assignments and record active work.'],Defects:['Escalations & defects','Review findings and trace them to the affected work.'],Request:[req?.title,req?.id+' · '+accountLabel(req?.account)],Task:[task?.file,task?.id+' · '+typeLabel(task?.type)],Defect:[defect?.title,defect?.id+' · Defect report']}[view];
  const visibleNewsAccounts=newsAccounts(state,accounts);
+ const discussionFor=key=>({
+  entries:state.discussions?.[key]??[],
+  date:historyDate,
+  onPost:body=>{
+   const entry={id:crypto.randomUUID(),author:profile,createdAt:Date.now(),body};
+   setState(current=>({...current,discussions:{...current.discussions,
+    [key]:[...(current.discussions?.[key]??[]),entry],
+   }}));
+  },
+ });
+ const discussionKey=req?'request:'+req.id:task?'task:'+task.id:defect?'defect:'+defect.id:
+  'page:'+view+(['Profile','My work'].includes(view)?':'+profile:'');
  const newsProps={
   updates:(state.newsUpdates??sampleNews).filter(update=>visibleNewsAccounts.has(update.account))
    .sort((a,b)=>b.publishedAt-a.publishedAt),
   accounts:accounts.filter(account=>visibleNewsAccounts.has(account.id)),
+  discussionFor:id=>discussionFor('announcement:'+id),
   receipts:state.newsReceipts??[],user:profile,date:historyDate,canPublish:role==='Manager',
   acknowledge:id=>{
    const timestamp=Date.now();
@@ -688,7 +702,7 @@ function App(){
      onClick={()=>updateQualification(qualificationPerson,account.id,false)}>{account.label} ×</button>)}
   </div>
  </section>}
- {shiftEditors.length>0&&<ShiftSettings people={shiftEditors} profiles={profiles} timeOff={timeOff}
+ {shiftEditors.length>0&&<ShiftSettings people={shiftEditors} profiles={profiles} timeOff={timeOff} viewerZone={zone}
   updateTimeOff={(name,change)=>{
    if(!shiftEditors.includes(name))return;
    setState(s=>({...s,timeOff:{...s.timeOff,[name]:change(s.timeOff?.[name]??[])}}));
@@ -778,7 +792,10 @@ function App(){
    <RcaTimeline record={defect} entries={defectEntries} date={historyDate}/>
   </div>
  </>}
- </>}</main><footer>Production Workspace <span>Prototype · Changes stay in this browser</span></footer>
+ </>}
+ {!dialog&&['Overview','Requests','Planning','My work','Defects','News feed','Reporting','Productivity','Teams','Admin','Profile','Request','Task','Defect'].includes(view)&&
+  <div className="panel discussion-panel"><Discussion key={discussionKey} {...discussionFor(discussionKey)}/></div>}
+ </main><footer>Production Workspace <span>Prototype · Changes stay in this browser</span></footer>
  </div>
  {notice&&<div className="toast" role="status">{notice}</div>}
  {dialog&&dialog.kind!=='defect'&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setDialog(null);}}><div className={'modal '+(dialog.kind==='rank'?'wide':'')} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
