@@ -144,7 +144,7 @@ export function TeamWorkTimeline({day,people,team,teamGroups,events,shifts,timeO
      return <React.Fragment key={row.name}><div className="team-timeline-row">
       <div className="team-timeline-name"><button className="link" aria-expanded={isExpanded}
        aria-controls={isExpanded?detailId:undefined} onClick={()=>toggleMember(row.name)}>
-       <span aria-hidden="true" className="member-toggle">{isExpanded?'▾':'▸'}</span>{row.name}</button></div>
+       <span aria-hidden="true" className="member-toggle">{isExpanded?'▾':'▸'}</span><span className="timeline-member-avatar" aria-hidden="true">{row.name.slice(0,1)}</span>{row.name}</button></div>
       <div className="team-timeline-track">
        {absences.map((bar,index)=><div key={index} className="team-absence productivity-unavailable"
         style={{left:position(bar.start),width:position(bar.end)-position(bar.start)}} title={'Unavailable · '+bar.reason}>

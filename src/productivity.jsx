@@ -139,6 +139,7 @@ export function Productivity({workPlan,tasks,timers,statuses,now,teamGroups,prof
    </div>
    <p className="productivity-note">Utilization is tracked work within shift hours divided by shift capacity. Scheduled load uses open tasks with a saved schedule. Cancelled tasks are excluded.</p>
   </section>
+  <TeamWorkTimeline {...{day,people,team,teamGroups,events,shifts,timeOff,zone,now,toInstant,typeLabel,navigate,archivedFiles}}/>
   <section className="panel"><div className="panel-header"><h2>Productivity charts</h2></div>
    <div className="table-wrap"><FilterTable className="productivity-chart"><thead><tr><th scope="col">Team or member</th>
     <th scope="col">Completed tasks</th><th scope="col">Scheduled tasks</th><th scope="col">Worked time</th>
@@ -152,7 +153,6 @@ export function Productivity({workPlan,tasks,timers,statuses,now,teamGroups,prof
      </tr>)}</tbody>)}
    </FilterTable></div>
   </section>
-  <TeamWorkTimeline {...{day,people,team,teamGroups,events,shifts,timeOff,zone,now,toInstant,typeLabel,navigate,archivedFiles}}/>
  </>;
 }
 

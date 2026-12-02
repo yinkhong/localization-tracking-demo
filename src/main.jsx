@@ -25,7 +25,27 @@ import {NewsFeed} from './news-feed';
 import {acknowledgeNews,newsAccounts,publishNews,sampleNews} from './news-data';
 import './style.css';
 
-const sections=[['Overview','◫'],['Requests','▤'],['News feed','≡'],['Planning','▦'],['My work','✓'],['Defects','◇'],['Reporting','▥'],['Productivity','▧'],['Teams','♧']];
+const groups=[
+ ['Workspace',['Overview','My work','Requests','News feed']],
+ ['Production',['Planning','Productivity','Teams']],
+ ['Quality & insights',['Defects','Reporting']],
+];
+const navIcons={
+ Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ 'My work':'M5 5h14v14H5z M8 12l3 3 5-6',
+ Requests:'M5 21V3h10l4 4v14z M9 11h6 M9 15h6',
+ 'News feed':'M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h5',
+ Planning:'M3 6h18v14H3z M3 10h18 M8 3v5 M16 3v5 M8 15h4',
+ Productivity:'M3 20h18 M5 15h5 M9 10h7 M14 5h6',
+ Teams:'M12 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M3 19v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2z M16 6a3 3 0 0 1 0 6 M18 14a4 4 0 0 1 3 4v1',
+ Defects:'M12 3l9 9-9 9-9-9z M12 8v5 M12 16v.1',
+ Reporting:'M4 20h16 M7 16V9 M12 16V4 M17 16v-5',
+};
+function NavigationIcon({name}){
+ return <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+  strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={navIcons[name]}/></svg>;
+}
+
 const palette={'In progress':'blue','Under review':'blue','Ready':'green','On track':'green','Complete':'green','Trained':'green','Fits':'green','At risk':'red','Major':'red','Waiting':'amber','Paused':'amber','Does not fit':'amber','Open':'amber','Unscheduled':'gray','Closed':'green','Historical':'blue','Page-based':'green'};
 const badge = name => <span className={'badge '+(palette[name]||'gray')}><i/>{name}</span>;
 const clock = n => [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');
@@ -155,7 +175,7 @@ function App(){
  }:null,clock);
  const dailyBreaks=todayBreaks(breakLogs[profile]??[],now,zone,toInstant);
  const taskBlocked=(task,all=tasks)=>blockedTask(task,all,statuses);
- const stats=[['Open requests',requests.filter(r=>statusGroup(requestStatuses,r.status)!=='Complete').length,'Across all sample accounts','▤'],['At risk',requests.filter(r=>r.risk==='At risk').length,'Needs PM attention','!'],['Ready to assign',tasks.filter(t=>!parents.has(t.id)&&phase(t.status)==='To-do'&&!taskBlocked(t)&&!t.person).length,'Unassigned operations','＋'],['Defects in review',defects.filter(d=>d.status!=='Closed').length,'Awaiting a decision','◇']];
+ const stats=[['Open requests',requests.filter(r=>statusGroup(requestStatuses,r.status)!=='Complete').length,'Across all sample accounts'],['At risk',requests.filter(r=>r.risk==='At risk').length,'Needs PM attention'],['Ready to assign',tasks.filter(t=>!parents.has(t.id)&&phase(t.status)==='To-do'&&!taskBlocked(t)&&!t.person).length,'Unassigned operations'],['Defects in review',defects.filter(d=>d.status!=='Closed').length,'Awaiting a decision']];
  const editable=t=>canManage||t?.person===profile;
  function moveTask(file,source,target,placement,confirmed=false){
   if(!canManage)return;
@@ -487,8 +507,8 @@ function App(){
  function defectTable(items){
  return <div className="table-wrap"><FilterTable><thead><tr><th>Finding</th><th>Related request</th><th>Severity</th><th>Status</th></tr></thead><tbody>{items.map(d=><tr key={d.id}><td><button className="link record" onClick={()=>navigate('Defect',d.id)}>{d.title}</button><small>{d.id}</small></td><td><button className="link" onClick={()=>navigate('Request',d.request)}>{d.request}</button></td><td>{badge(d.severity)}</td><td>{badge(d.status)}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No findings to show.</div>}</div>;
  }
- const primaryNav=sections.filter(([name])=>name==='Productivity'?role==='Manager':
-  canManage||['Requests','My work','Defects','News feed'].includes(name)||canSeeResources&&name==='Planning');
+ const canNavigate=name=>name==='Productivity'?role==='Manager':
+  canManage||['Requests','My work','Defects','News feed'].includes(name)||canSeeResources&&name==='Planning';
  const heading={'News feed':['News feed','Find and revisit updates for your accounts.'],Productivity:['Team productivity','Review completed tasks, scheduled work, and shift utilization.'],Profile:[profile+'’s profile','Review recorded work sessions in your selected time zone.'],Teams:['Team organization','View team leads, subteams, and operator assignments.'],Reporting:['Reporting','Review request and task records saved in this workspace.'],Admin:['Admin console','Manage demo role permissions.'],Overview:['Delivery overview','Monitor commitments, available work, and quality in one place.'],Requests:['Requests','Manage project intake, effort estimates, and delivery commitments.'],Planning:['Team dispatch','Review ready work and choose an available operator.'],'My work':['My work','Review your assignments and record active work.'],Defects:['Escalations & defects','Review findings and trace them to the affected work.'],Request:[req?.title,req?.id+' · '+accountLabel(req?.account)],Task:[task?.file,task?.id+' · '+typeLabel(task?.type)],Defect:[defect?.title,defect?.id+' · Defect report']}[view];
  const visibleNewsAccounts=newsAccounts(state,accounts);
  const newsProps={
@@ -521,8 +541,22 @@ function App(){
  }
  if((!relatedRequest&&view!=='Overview')||view==='Defect')trail.push([view,view,record]);
  return <div className="app">
- <aside className="sidebar"><div className="brand"><span className="logo">L</span><span>Production<br/><small>Localization workspace</small></span></div>
- <nav aria-label="Main navigation">{primaryNav.map(([name,icon])=><button key={name} className={(view===name||view==='Request'&&name==='Requests'||view==='Profile'&&name==='My work'||view==='Task'&&name===(role==='Operator'?'My work':'Requests')||view==='Defect'&&name==='Defects')?'current':''} onClick={()=>navigate(name)}><span>{icon}</span>{name}</button>)}</nav>
+ <aside className="sidebar"><div className="brand">
+  <span className="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 6h14M5 12h9M5 18h5"/><circle cx="18" cy="17" r="2.5"/></svg></span>
+  <span>Production<small>Localization tracker</small></span></div>
+ <nav className="workspace-nav" aria-label="Main navigation">{groups.map(([label,items])=>{
+  const visible=items.filter(canNavigate);
+  if(!visible.length)return null;
+  return <div className="workspace-nav-group" key={label}>
+   <p className="workspace-nav-label">{label}</p>
+   {visible.map(name=>{
+    const active=view===name||view==='Request'&&name==='Requests'||view==='Task'&&name===(role==='Operator'?'My work':'Requests')||view==='Defect'&&name==='Defects';
+    return <button key={name} className={active?'current':undefined} aria-current={active?'page':undefined} onClick={()=>navigate(name)}>
+     <NavigationIcon name={name}/>{name}
+    </button>;
+   })}
+  </div>;
+ })}</nav>
  <div className="sidebar-bottom">{role==='Manager'&&<button className="sidebar-link" onClick={()=>navigate('Admin')}>Admin console</button>}
  <button className="account" onClick={()=>navigate('Profile')} aria-label={'Open '+profile+'’s profile'}><span className="avatar">{profile[0]}</span><span><strong>{profile}</strong><small>{role} · Demo</small></span></button></div>
  </aside>
@@ -560,13 +594,31 @@ function App(){
   <div><strong>{clock(Math.max(0,Math.floor((now-activeBreak.start)/1000)))}</strong>{floating.control}<button onClick={endBreak}>End break</button></div>
  </div>}
  {floating.card}
- {(view==='Overview'||view==='My work')&&<NewsFeed key={profile+'-landing'} {...newsProps} landing openArchive={()=>navigate('News feed')}/>}
+ {view==='My work'&&<NewsFeed key={profile+'-landing'} {...newsProps} landing openArchive={()=>navigate('News feed')}/>}
  {view==='News feed'&&<NewsFeed key={profile+'-archive'} {...newsProps}/>}
  {view==='Overview'&&<>
- <div className="metrics">{stats.map(([label,value,detail,icon])=><div className="metric" key={label}><div className="metric-top"><span>{label}</span><b>{icon}</b></div><strong>{value}</strong><small>{detail}</small></div>)}</div>
- <div className="overview-grid"><section className="panel chart"><div className="panel-header"><div><h2>Quality trend</h2><p>Confirmed defects per 100 inspected pages</p></div><span className="subtle">Last 4 weeks</span></div><div className="bars" aria-label="Example quality trend: 1.2, 0.9, 0.7, 0.6"><div className="chart-grid"/>{[1.2,.9,.7,.6].map((v,i)=><div className="bar-column" key={i}><div style={{height:(v/1.2)*86+'%'}} className="chart-bar"><span>{v.toFixed(1)}</span></div><small>Week {i+1}</small></div>)}</div></section>
- <section className="panel attention"><div className="panel-header"><div><h2>Needs attention</h2><p>Delivery risks and next actions</p></div></div>{riskSummary.map(r=><div className="attention-item" key={r.id}><div><button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><small>{r.id} · Due {date(r.due)}</small></div>{badge('At risk')}</div>)}<div className="attention-item"><div><button className="link record" onClick={()=>navigate('Planning')}>Unassigned work</button><small>Review available operators</small></div>{badge('Ready')}</div><div className="attention-item"><div><button className="link record" onClick={()=>navigate('Defects')}>Defect review queue</button><small>Open related evidence and tasks</small></div>{badge('Under review')}</div></section></div>
- <section className="panel"><div className="panel-header"><h2>Recent requests</h2><button onClick={()=>navigate('Requests')}>View all requests</button></div>{requestTable(requests.slice(0,4))}</section></>}
+ <div className="metrics" aria-label="Delivery summary">{stats.map(([label,value,detail],index)=>
+  <button type="button" className="metric" key={label} onClick={()=>navigate(['Requests','Requests','Planning','Defects'][index])}>
+   <span className="metric-top">{label}</span><strong>{value}</strong><small>{detail}</small>
+  </button>
+ )}</div>
+ <div className="overview-grid overview-priority">
+  <section className="panel attention"><div className="panel-header"><h2>Needs attention</h2></div>
+   {riskSummary.map(r=><div className="attention-item" key={r.id}><div>
+    <button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button>
+    <small>{r.id} · Due {date(r.due)}</small>
+   </div>{badge('At risk')}</div>)}
+   {stats[2][1]>0&&<div className="attention-item"><div><button className="link record" onClick={()=>navigate('Planning')}>Unassigned work</button>
+    <small>{stats[2][1]} ready to assign</small></div>{badge('Ready')}</div>}
+   {stats[3][1]>0&&<div className="attention-item"><div><button className="link record" onClick={()=>navigate('Defects')}>Defect review queue</button>
+    <small>{stats[3][1]} open findings</small></div>{badge('Under review')}</div>}
+   {!riskSummary.length&&!stats[2][1]&&!stats[3][1]&&<p className="empty">No items need attention.</p>}
+  </section>
+  <NewsFeed key={profile+'-landing'} {...newsProps} landing openArchive={()=>navigate('News feed')}/>
+ </div>
+ <section className="panel"><div className="panel-header"><h2>Recent requests</h2><button onClick={()=>navigate('Requests')}>View all requests</button></div>{requestTable(requests.slice(0,4))}</section>
+ <section className="panel chart overview-quality"><div className="panel-header"><div><h2>Quality trend</h2><p>Confirmed defects per 100 inspected pages</p></div><span className="subtle">Last 4 weeks</span></div><div className="bars" aria-label="Example quality trend: 1.2, 0.9, 0.7, 0.6"><div className="chart-grid"/>{[1.2,.9,.7,.6].map((v,i)=><div className="bar-column" key={i}><div style={{height:(v/1.2)*86+'%'}} className="chart-bar"><span>{v.toFixed(1)}</span></div><small>Week {i+1}</small></div>)}</div></section></>}
+
  {view==='Productivity'&&role==='Manager'&&<Productivity workPlan={workPlan} tasks={allTasks} shifts={{...shiftDefaults,...shifts}} {...{timers,statuses,now,teamGroups,profiles,zone,toInstant,navigate,typeLabel,archivedFiles,timeOff,breakPlans,breakLogs,activeBreaks}}/>}
  {view==='Reporting'&&canManage&&<Reporting taskStatuses={statuses} {...{requests,tasks,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups,accountLabel}}/>}
  {view==='Overview'&&role==='Manager'&&<DefectPerformance records={defects} profiles={profiles} groups={teamGroups} accountLabel={accountLabel}/>}
