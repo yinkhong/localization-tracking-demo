@@ -20,7 +20,7 @@ function searchablePost(update){
 }
 
 function PostedLabel({update,postedDate}){
- const label='Posted '+postedDate(update.publishedAt)+' '+update.publishedBy;
+ const label='Posted: '+postedDate(update.publishedAt)+' '+update.publishedBy;
  return <span className="posted-label" title={label}>{label}</span>;
 }
 

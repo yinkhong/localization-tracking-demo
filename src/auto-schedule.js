@@ -50,7 +50,7 @@ function allocate(windows,duration,earliest,deadline=Infinity,latest=false){
  return {blocks:latest?blocks.reverse():blocks,remaining:duration};
 }
 
-export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,activeBreaks,timers,now,toInstant}){
+export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,activeBreaks,timers,now,toInstant,forecastOnly=false}){
  const accounts=new Map(requests.map(request=>[request.id,request.account]));
  const phase=new Map(statuses.map(status=>[status.id,status.group]));
  const byId=new Map(tasks.map(task=>[task.id,task]));
@@ -69,6 +69,7 @@ export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,active
  const bookings=new Map();
  for(const task of pending){
   const booking=anchoredBooking(task,effort(task));
+  if(booking&&forecastOnly&&booking.end<=now)continue;
   if(booking)bookings.set(task.id,booking);
   else if(Number.isFinite(task.scheduledStart)!==Number.isFinite(task.scheduledEnd)){
    issues.push({task,reason:'An effort estimate is needed to calculate the missing schedule time'});
@@ -138,6 +139,7 @@ export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,active
   const task=byId.get(id);
   if(!task)return null;
   if(!open(task))return now;
+  if(forecastOnly&&!children.has(task.id)&&!Number.isFinite(effort(task))&&!bookings.has(task.id))return null;
   if(finish.has(id))return finish.get(id);
   if(visiting.has(id))return null;
   visiting.add(id);
@@ -174,7 +176,7 @@ export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,active
   const due=time(task.due);
   if(bookings.get(task.id)?.source!=='Fixed'&&Number.isFinite(due)&&finish.get(task.id)>due)issues.push({task,reason:'Estimated finish is after the due time'});
  }
- return {entries:entries.sort((a,b)=>a.start-b.start),issues};
+ return {entries:entries.sort((a,b)=>a.start-b.start),issues,finish};
 }
 
 export function scheduleLabel(source){

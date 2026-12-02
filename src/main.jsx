@@ -19,6 +19,7 @@ import {defaultShift,isCancelled} from './productivity-data';
 import {Breaks,CorrectTime,TodayBreaks} from './time-entry-ui';
 import {correctTaskTime,defaultCorrectionAccess,planBreak,todayBreaks} from './time-entry';
 import {updateTaskDueDates} from './task-due';
+import {requestEstimates} from './project-estimates';
 import {planWork} from './auto-schedule';
 import {useFloatingTimer} from './floating-timer';
 import {Discussion,DiscussionCount} from './discussion';
@@ -47,10 +48,11 @@ function NavigationIcon({name}){
   strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={navIcons[name]}/></svg>;
 }
 
-const palette={'In progress':'blue','Under review':'blue','Ready':'green','On track':'green','Complete':'green','Trained':'green','Fits':'green','At risk':'red','Major':'red','Waiting':'amber','Paused':'amber','Does not fit':'amber','Open':'amber','Unscheduled':'gray','Closed':'green','Historical':'blue','Page-based':'green'};
+const palette={'Delayed':'amber','In progress':'blue','Under review':'blue','Ready':'green','On track':'green','Complete':'green','Trained':'green','Fits':'green','At risk':'red','Major':'red','Waiting':'amber','Paused':'amber','Does not fit':'amber','Open':'amber','Unscheduled':'gray','Closed':'green','Historical':'blue','Page-based':'green'};
 const badge = name => <span className={'badge '+(palette[name]||'gray')}><i/>{name}</span>;
 const clock = n => [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');
 const defaultAccounts=['Account A','Account B','Account C'].map(id=>({id,label:id}));
+const canEditRequest=role=>['PM','Manager'].includes(role);
 const dataKey='localization-workspace-v1';
 function load(){
  try{
@@ -92,6 +94,11 @@ function App(){
  const people = Object.keys(profiles);
  const planningMinute=Math.floor(now/60000)*60000;
  const showSchedule=['Profile','Planning','Productivity'].includes(view);
+ const showForecast=['Overview','Requests','Request','Reporting'].includes(view);
+ const estimates=useMemo(()=>showForecast?requestEstimates({
+  requests,tasks,statuses,shifts:{...shiftDefaults,...shifts},leave:timeOff,breakPlans,activeBreaks,timers,
+  now:planningMinute,toInstant,
+ },workflowFiles):{},[state,planningMinute,showForecast]);
  const workPlan=useMemo(()=>showSchedule?planWork({
   tasks,requests,statuses,shifts:{...shiftDefaults,...shifts},leave:timeOff,breakPlans,activeBreaks,timers,
   now:planningMinute,toInstant,
@@ -102,11 +109,11 @@ function App(){
  const accountLabel=id=>accounts.find(account=>account.id===id)?.label??id;
  useEffect(()=>{try{localStorage.setItem(dataKey,JSON.stringify(state));}catch{setNotice('Browser storage is full. These changes are available for this session.');}},[state]);
  useEffect(()=>{
-  if(!['Productivity','Profile','My work','Planning'].includes(view)&&!Object.keys(activeTimers).length&&!anyBreak)return;
+  if(!showSchedule&&!showForecast&&view!=='My work'&&!Object.keys(activeTimers).length&&!anyBreak)return;
   setNow(Date.now());
   const id=setInterval(()=>setNow(Date.now()),Object.keys(activeTimers).length||anyBreak?1000:10000);
   return()=>clearInterval(id);
- },[activeTimers,view,anyBreak]);
+ },[activeTimers,view,anyBreak,showSchedule,showForecast]);
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),3200);return()=>clearTimeout(t);},[notice]);
  useEffect(()=>{const close=e=>{if(e.key==='Escape')setDialog(null);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[]);
  const displayTime={hour:'2-digit',minute:'2-digit',hourCycle:'h23'};
@@ -151,7 +158,7 @@ function App(){
  const taskTypeEditor=role==='Manager'?<TaskTypeAdmin taskTypes={taskTypes} {...catalogActions('taskTypes')}/>:null;
  const requestOf=id=>requests.find(r=>r.id===id);
  const taskOf=id=>allTasks.find(t=>t.id===id)??deletedTasks.find(t=>t.id===id);
- const req=requestOf(record), task=taskOf(record), defect=defects.find(d=>d.id===record);
+ const req=requestOf(record), requestEstimate=estimates[record], task=taskOf(record), defect=defects.find(d=>d.id===record);
  const defectEntries=defect?activity.filter(entry=>entry.recordId===defect.id&&entry.recordName==='Defect'):[];
  const defectLocked=defect?.status==='Closed';
  const requestTasks=req?tasks.filter(t=>t.request===req.id):[];
@@ -176,7 +183,7 @@ function App(){
  }:null,clock);
  const dailyBreaks=todayBreaks(breakLogs[profile]??[],now,zone,toInstant);
  const taskBlocked=(task,all=tasks)=>blockedTask(task,all,statuses);
- const stats=[['Open requests',requests.filter(r=>statusGroup(requestStatuses,r.status)!=='Complete').length,'Across all sample accounts'],['At risk',requests.filter(r=>r.risk==='At risk').length,'Needs PM attention'],['Ready to assign',tasks.filter(t=>!parents.has(t.id)&&phase(t.status)==='To-do'&&!taskBlocked(t)&&!t.person).length,'Unassigned operations'],['Defects in review',defects.filter(d=>d.status!=='Closed').length,'Awaiting a decision']];
+ const stats=[['Open requests',requests.filter(r=>statusGroup(requestStatuses,r.status)!=='Complete').length,'Across all sample accounts'],['At risk',requests.filter(r=>estimates[r.id]?.risk==='At risk').length,'Needs PM attention'],['Ready to assign',tasks.filter(t=>!parents.has(t.id)&&phase(t.status)==='To-do'&&!taskBlocked(t)&&!t.person).length,'Unassigned operations'],['Defects in review',defects.filter(d=>d.status!=='Closed').length,'Awaiting a decision']];
  const editable=t=>canManage||t?.person===profile;
  function moveTask(file,source,target,placement,confirmed=false){
   if(!canManage)return;
@@ -475,7 +482,7 @@ function App(){
   });
   setNotice('Break recorded');
  }
- const riskSummary = requests.filter(r=>r.risk==='At risk');
+ const riskSummary = requests.filter(r=>estimates[r.id]?.risk==='At risk');
  const tabs = (values,selected,onSelect) => <div className="segments">{values.map(v=><button key={v} aria-pressed={selected===v} className={selected===v?'selected':''} onClick={()=>onSelect(v)}>{v}</button>)}</div>;
  function taskAction(t){
   if(active?.id===t.id)return <button onClick={()=>stop()}>Pause</button>;
@@ -498,7 +505,7 @@ function App(){
     people,canManage,editable,changeTask,taskAction,statusBadge,statuses,date,zone,localValue,toInstant,addSubtask,canAddSubtask,suggestOperator}}/>;
  }
  function requestTable(items){
-  return <div className="table-wrap"><FilterTable><thead><tr><th>Request</th><th>Account</th><th>Due</th><th>Forecast</th><th>Status</th><th>Delivery risk</th></tr></thead><tbody>{items.map(r=><tr key={r.id}><td><button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><DiscussionCount count={discussionCount('request',r.id)}/><small>{r.id} · {r.files} files</small></td><td>{accountLabel(r.account)}</td><td data-sort-value={r.due?Date.parse(r.due):undefined}>{date(r.due)}</td><td data-sort-value={r.forecast?Date.parse(r.forecast):undefined}>{date(r.forecast)}</td><td>{statusBadge(r.status,requestStatuses)}</td><td>{badge(r.risk)}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No matching requests.</div>}</div>;
+  return <div className="table-wrap"><FilterTable><thead><tr><th>Request</th><th>Account</th><th>Due</th><th>Forecast</th><th>Status</th><th>Delivery risk</th></tr></thead><tbody>{items.map(r=><tr key={r.id}><td><button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><DiscussionCount count={discussionCount('request',r.id)}/><small>{r.id} · {estimates[r.id]?.fileCount??0} created / {r.files} planned</small></td><td>{accountLabel(r.account)}</td><td data-sort-value={r.due?Date.parse(r.due):undefined}>{date(r.due)}</td><td data-sort-value={estimates[r.id]?.forecast}>{date(estimates[r.id]?.forecast)}{estimates[r.id]?.provisional&&estimates[r.id].forecast!=null&&<small>Provisional</small>}</td><td>{statusBadge(r.status,requestStatuses)}</td><td>{badge(estimates[r.id]?.risk??'Unscheduled')}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No matching requests.</div>}</div>;
  }
  function taskTable(items){
   return <div className="table-wrap"><FilterTable><thead><tr><th>File / operation</th><th>Assignee</th><th>Due</th><th title="Estimated effort">Est.</th><th title="Recorded work time">Recorded</th><th>Status</th><th>Action</th></tr></thead><tbody>{items.map(t=>{const e=estimate(requestOf(t.request)?.account,t.type,t.pages);return <tr key={t.id}><td><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><DiscussionCount count={discussionCount('task',t.id)}/><small>{t.parentTask?'Subtask · ':''}{typeLabel(t.type)} · {t.id}</small></td><td>{parents.has(t.id)?'Subtasks only':canManage&&view==='Planning'?
@@ -597,9 +604,12 @@ function App(){
    statuses={requestStatuses} value={req.status}
    editor={requestStatusEditor} editLabel="Edit request status labels"
    onChange={status=>commit('Changed request status',(s,timestamp)=>({...s,requests:s.requests.map(r=>r.id===req.id?patchRecord(r,{status},timestamp):r)}))}/>:statusBadge(req.status,requestStatuses)}</div>
-  <div><small>Estimated project completion</small><span className="completion-status">{badge(req.risk)} {req.forecast&&<strong>{date(req.forecast)}</strong>}</span></div>
+  <div><small>Estimated project completion</small><span className="completion-status">{badge(requestEstimate.risk)} {requestEstimate.forecast!=null&&<strong>{date(requestEstimate.forecast)}</strong>}</span>
+   {requestEstimate.reason?<small>{requestEstimate.reason}</small>:requestEstimate.provisional?<small>Provisional · unassigned work uses the owner’s work calendar.</small>:null}
+   {requestEstimate.unsizedFiles>0&&<small>{requestEstimate.unsizedFiles} created file(s) have no active or completed tasks.</small>}
+  </div>
  </div>}
- <p>{heading?.[1]}</p></div>{(['Overview','Requests'].includes(view)&&role!=='Operator')&&<button className="primary" onClick={()=>setDialog({kind:'request'})}>＋ New request</button>}{view==='Defects'&&<button className="primary" onClick={()=>setDialog({kind:'defect'})}>＋ New report</button>}</div>
+ <p>{heading?.[1]}</p></div>{(['Overview','Requests'].includes(view)&&canEditRequest(role))&&<button className="primary" onClick={()=>setDialog({kind:'request'})}>＋ New request</button>}{view==='Request'&&req&&canEditRequest(role)&&<button onClick={()=>setDialog({kind:'edit-request',id:req.id})}>Edit request</button>}{view==='Defects'&&<button className="primary" onClick={()=>setDialog({kind:'defect'})}>＋ New report</button>}</div>
  {workflowError&&<div className="workflow-error" role="alert"><span>{workflowError}</span><button aria-label="Dismiss error" onClick={()=>setWorkflowError('')}>Dismiss</button></div>}
  {activeTask&&<div className="timer"><div>{badge('In progress')} <button className="link" onClick={()=>navigate('Task',activeTask.id)}>{activeTask.file} · {typeLabel(activeTask.type)}</button></div>
  <div><strong>{clock(elapsed)}</strong>
@@ -636,7 +646,7 @@ function App(){
  <section className="panel chart overview-quality"><div className="panel-header"><div><h2>Quality trend</h2><p>Confirmed defects per 100 inspected pages</p></div><span className="subtle">Last 4 weeks</span></div><div className="bars" aria-label="Example quality trend: 1.2, 0.9, 0.7, 0.6"><div className="chart-grid"/>{[1.2,.9,.7,.6].map((v,i)=><div className="bar-column" key={i}><div style={{height:(v/1.2)*86+'%'}} className="chart-bar"><span>{v.toFixed(1)}</span></div><small>Week {i+1}</small></div>)}</div></section></>}
 
  {view==='Productivity'&&role==='Manager'&&<Productivity workPlan={workPlan} tasks={allTasks} shifts={{...shiftDefaults,...shifts}} {...{timers,statuses,now,teamGroups,profiles,zone,toInstant,navigate,typeLabel,archivedFiles,timeOff,breakPlans,breakLogs,activeBreaks}}/>}
- {view==='Reporting'&&canManage&&<Reporting {...{discussionCount}} taskStatuses={statuses} {...{requests,tasks,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups,accountLabel}}/>}
+ {view==='Reporting'&&canManage&&<Reporting {...{discussionCount}} taskStatuses={statuses} requests={requests.map(request=>({...request,initialMinutes:estimates[request.id]?.missing?null:estimates[request.id]?.effort}))} {...{tasks,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups,accountLabel}}/>}
  {view==='Overview'&&role==='Manager'&&<DefectPerformance records={defects} profiles={profiles} groups={teamGroups} accountLabel={accountLabel}/>}
  {view==='Requests'&&<section className="panel">{requestTable(requests)}</section>}
  {view==='Request'&&req&&<><section className="panel summary"><div><small>Account</small>{canManage?<AccountPicker
@@ -647,7 +657,8 @@ function App(){
   }}/>:<strong>{accountLabel(req.account)}</strong>}</div><div><small>Project owner</small>{canManage?<select aria-label="Project owner" value={req.owner||''} onChange={e=>{
  const owner=e.target.value;
  commit('Changed project owner',(s,timestamp)=>({...s,requests:s.requests.map(r=>r.id===req.id?patchRecord(r,{owner},timestamp,'owner'):r)}));
- }}><option value="">Unassigned</option>{people.map(person=><option key={person}>{person}</option>)}</select>:<strong>{req.owner||'Unassigned'}</strong>}</div><div><small>Due</small><strong>{date(req.due)}</strong></div><div><small>Estimated active effort</small><strong>{formatMinutes(req.initialMinutes)}</strong></div></section>
+ }}><option value="">Unassigned</option>{people.map(person=><option key={person}>{person}</option>)}</select>:<strong>{req.owner||'Unassigned'}</strong>}</div><div><small>Due</small><strong>{date(req.due)}</strong></div><div><small>{requestEstimate.missing?'Known estimated effort':'Estimated active effort'}</small><strong>{requestEstimate.taskCount?formatMinutes(requestEstimate.effort):'—'}</strong>
+  <small>{requestEstimate.fileCount} created files · {requestEstimate.taskCount} tasks{requestEstimate.missing>0?' · '+requestEstimate.missing+' without estimates':''}</small></div></section>
  <div className="panel-header request-toolbar">
  {tabs(['Files & workflows','Kanban view','Escalations & defects',...(canSeeActivity?['Activity log']:[])],projectTab==='Tasks'?'Files & workflows':projectTab,setProjectTab)}
  {projectTab==='Escalations & defects'&&<button onClick={()=>setDialog({kind:'defect',request:req.id})}>New report</button>}
@@ -801,11 +812,18 @@ function App(){
  </div>
  {notice&&<div className="toast" role="status">{notice}</div>}
  {dialog&&dialog.kind!=='defect'&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setDialog(null);}}><div className={'modal '+(dialog.kind==='rank'?'wide':'')} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
- <div className="dialog-head"><h2 id="dialog-title">{{request:'New request',rank:'Ranked operator suggestions',timer:'Another timer is running',newfile:'Add file',renamefile:'Rename file',deletefile:'Delete file','confirm-due':'Update subtask due dates?','bulk-edit':'Set '+bulkWorkflowFields[dialog.field]+' for selected tasks','delete-tasks':tasksToDelete.length===1?'Delete task?':'Delete selected tasks?','confirm-task-move':'Change task type and move?',newtask:dialog.parent?'Add subtask':'Add file task'}[dialog.kind]}</h2><button aria-label="Close dialog" onClick={()=>setDialog(null)}>×</button></div>
- {dialog.kind==='request'&&<RequestForm zone={zone} {...{taskTypes,accounts,accountEditor}} save={values=>{
+ <div className="dialog-head"><h2 id="dialog-title">{{request:'New request','edit-request':'Edit request',rank:'Ranked operator suggestions',timer:'Another timer is running',newfile:'Add file',renamefile:'Rename file',deletefile:'Delete file','confirm-due':'Update subtask due dates?','bulk-edit':'Set '+bulkWorkflowFields[dialog.field]+' for selected tasks','delete-tasks':tasksToDelete.length===1?'Delete task?':'Delete selected tasks?','confirm-task-move':'Change task type and move?',newtask:dialog.parent?'Add subtask':'Add file task'}[dialog.kind]}</h2><button aria-label="Close dialog" onClick={()=>setDialog(null)}>×</button></div>
+ {dialog.kind==='edit-request'&&req?.id===dialog.id&&canEditRequest(role)&&<EditRequestForm key={req.id+':'+zone} request={req} zone={zone} save={fields=>{
+  commit('Edited request',(current,timestamp)=>{
+   if(!canEditRequest(current.profiles[current.profile]?.role))return current;
+   return {...current,requests:current.requests.map(item=>item.id===dialog.id?patchRecord(item,fields,timestamp):item)};
+  });
+  setDialog(null);setNotice('Request updated');
+ }}/>}
+ {dialog.kind==='request'&&canEditRequest(role)&&<RequestForm zone={zone} {...{taskTypes,accounts,accountEditor}} save={values=>{
   const id='RQ-'+(Math.max(1045,...requests.map(r=>Number(r.id.split('-')[1])))+1);
-  commit('Created request',(s,timestamp)=>({...s,requests:[{...values,id,status:'Ready',risk:'Unscheduled',
-   forecast:null,owner:profile,...audit(timestamp,profile,true)},...s.requests]}));
+  commit('Created request',(s,timestamp)=>canEditRequest(s.profiles[s.profile]?.role)?({...s,requests:[{...values,id,status:'Ready',risk:'Unscheduled',
+   forecast:null,owner:profile,...audit(timestamp,profile,true)},...s.requests]}):s);
   setDialog(null);navigate('Request',id);setNotice('Request created');
  }}/>}
  {dialog.kind==='newfile'&&<form onSubmit={e=>{
@@ -1026,6 +1044,22 @@ function toInstant(value,zone){
 function AccountPicker({value,accounts,onChange,editor}){
  return <StatusPicker {...{value,onChange,editor}} label="Account" editLabel="Edit account labels" groupOrder={['Accounts']}
   statuses={accounts.map(account=>({...account,group:'Accounts'}))}/>;
+}
+function EditRequestForm({request,zone,save}){
+ const [error,setError]=useState('');
+ return <form onSubmit={event=>{
+  event.preventDefault();
+  const fields=new FormData(event.currentTarget);
+  const title=fields.get('title').trim();
+  const due=toInstant(fields.get('due'),zone);
+  if(!title||!due){setError('Enter a request name and a valid local due date and time.');return;}
+  save({title,due});
+ }}>
+  <label>Request name<input name="title" defaultValue={request.title} required maxLength={80}/></label>
+  <label>Request due<ZonedInput zone={zone} toInstant={toInstant} name="due" initial={request.due?localValue(request.due,zone):''} required/></label>
+  {error&&<p className="error" role="alert">{error}</p>}
+  <div className="actions"><button className="primary">Save request</button></div>
+ </form>;
 }
 function RequestForm({save,taskTypes,accounts,accountEditor,zone='Pacific'}){
  const [selectedAccount,setAccount]=useState(accounts[0]?.id??''),[files,setFiles]=useState(12),[counts,setCounts]=useState({Formatting:null,QC:null}),[error,setError]=useState('');
