@@ -1,6 +1,9 @@
 import {FilterTable} from './column-filters';
 import React, {useState} from 'react';
 import {groups} from './timeline';
+import {parentTaskIds} from './status';
+import {dayAt, dayOffset, reportPeriod} from './productivity-data';
+import {demoDefects, zones} from './data';
 
 export const defectStatuses=['Open','Under review','Closed'];
 export const defectSeverities=['Minor','Major','Critical'];
@@ -11,14 +14,28 @@ export const rcaSteps={
 };
 const signableFields=['title','request','task','relatedTasks','severity','filePath',...Object.keys(rcaSteps),'attachments'];
 
-export function defectAttribution(request,task,requests,tasks,roster=groups){
- const linked=tasks.find(item=>item.id===task&&item.request===request);
- const operator=linked?.person||'';
- const teamHint={Preflight:'DTP',Formatting:'DTP',QC:'QC',Audio:'Audio',Braille:'Braille'}[linked?.type];
- const memberships=roster.filter(group=>group.members.includes(operator));
- return {operator,team:(memberships.find(group=>group.team===teamHint)??memberships[0])?.team||'',
-  account:requests.find(item=>item.id===request)?.account||''};
+export const linkedTaskIds=record=>[...new Set([record.task,...(record.relatedTasks??[])].filter(Boolean))];
+
+export function eligibleDefectTasks(request,tasks){
+ const parents=parentTaskIds(tasks);
+ return tasks.filter(task=>task.request===request&&task.person&&!task.workflowGroup&&!parents.has(task.id));
 }
+
+export function defectAttribution(request,ids,requests,tasks,roster=groups,existing){
+ const eligible=new Map(eligibleDefectTasks(request,tasks).map(task=>[task.id,task]));
+ const previous=new Map((existing?.taskAttributions??[]).map(item=>[item.task,item]));
+ const taskAttributions=ids.flatMap(id=>{
+  if(previous.has(id))return [previous.get(id)];
+  const task=eligible.get(id);
+  if(!task)return [];
+  const teamHint={Preflight:'DTP',Formatting:'DTP',QC:'QC',Audio:'Audio',Braille:'Braille'}[task.type];
+  const memberships=roster.filter(group=>group.members.includes(task.person));
+  return [{task:id,operator:task.person,team:(memberships.find(group=>group.team===teamHint)??memberships[0])?.team||''}];
+ });
+ return {taskAttributions,account:requests.find(item=>item.id===request)?.account||existing?.account||''};
+}
+
+export const escalatedOperators=record=>[...new Set(record.taskAttributions.map(item=>item.operator))];
 
 export function defectRevision(record,fields){
  const changed=signableFields.some(key=>Object.hasOwn(fields,key)&&
@@ -27,14 +44,19 @@ export function defectRevision(record,fields){
 }
 
 export function bootstrapDefects(state){
- return {...state,defects:state.defects.map(record=>({
-  assignedTo:'',reviewedBy:'',revision:1,acknowledgments:[],relatedTasks:[],
-  ...defectAttribution(record.request,record.task,state.requests,state.tasks,state.teamGroups),...record,
- }))};
+ return {...state,defects:state.defects.map(record=>{
+  const seed=record.operator&&record.task?[{task:record.task,operator:record.operator,team:record.team||''}]:[];
+  const snapshot=record.taskAttributions?{}:defectAttribution(
+   record.request,linkedTaskIds(record),state.requests,[...state.tasks,...(state.deletedTasks??[])],state.teamGroups,
+   {...record,taskAttributions:seed},
+  );
+  const createdAt=record.createdAt??demoDefects.find(sample=>sample.id===record.id)?.createdAt;
+  return {assignedTo:'',reviewedBy:'',revision:1,acknowledgments:[],relatedTasks:[],...record,...snapshot,createdAt};
+ })};
 }
 
-export function currentAcknowledgment(record){
- return record.acknowledgments?.findLast(entry=>entry.revision===record.revision&&entry.operator===record.operator);
+export function currentAcknowledgment(record,operator){
+ return record.acknowledgments?.findLast(entry=>entry.revision===record.revision&&entry.operator===operator);
 }
 
 export function canEditDefect(record,profile,role){
@@ -47,7 +69,7 @@ export function defectChanges(record,fields,context,action){
   return record.status==='Closed'&&role==='Manager'?{status:'Under review'}:null;
  }
  if(action==='sign'){
-  return record.status!=='Closed'&&record.operator===profile&&fields.signature===profile&&!currentAcknowledgment(record)
+  return record.status!=='Closed'&&escalatedOperators(record).includes(profile)&&fields.signature===profile&&!currentAcknowledgment(record,profile)
    ? {acknowledgments:[...record.acknowledgments,{operator:profile,signature:profile,revision:record.revision,signedAt:timestamp}]}:null;
  }
  if(!canEditDefect(record,profile,role))return null;
@@ -60,16 +82,19 @@ export function defectChanges(record,fields,context,action){
      !reviewRoles.includes(profiles[updates[key]]?.role))return null;
  }
  if((updates.status&&!defectStatuses.includes(updates.status))||(updates.severity&&!defectSeverities.includes(updates.severity)))return null;
- if((Object.hasOwn(updates,'request')&&updates.request!==record.request)||
-    (Object.hasOwn(updates,'task')&&updates.task!==record.task)){
-  const request=updates.request??record.request,task=updates.task??record.task;
-  if(!requests.some(item=>item.id===request)||task&&!tasks.some(item=>item.id===task&&item.request===request))return null;
-  Object.assign(updates,defectAttribution(request,task,requests,tasks,teamGroups));
- }
- if(Object.hasOwn(updates,'relatedTasks')){
-  const request=updates.request??record.request,task=updates.task??record.task;
-  updates.relatedTasks=[...new Set(updates.relatedTasks)].filter(id=>id!==task);
-  if(updates.relatedTasks.some(id=>!tasks.some(item=>item.id===id&&item.request===request)))return null;
+ if(['request','task','relatedTasks'].some(key=>Object.hasOwn(updates,key))){
+  const request=updates.request??record.request;
+  const ids=linkedTaskIds({...record,...updates});
+  const previous=linkedTaskIds(record);
+  const linksChanged=request!==record.request||ids.length!==previous.length||ids.some(id=>!previous.includes(id));
+  if(linksChanged){
+   const eligible=new Set(eligibleDefectTasks(request,tasks).map(item=>item.id));
+   if(!requests.some(item=>item.id===request)||!ids.length||
+      ids.some(id=>!eligible.has(id)&&!(request===record.request&&previous.includes(id))))return null;
+   Object.assign(updates,defectAttribution(request,ids,requests,tasks,teamGroups,request===record.request?record:undefined));
+  }
+  updates.task=ids[0]??'';
+  updates.relatedTasks=ids.slice(1);
  }
  updates.revision=defectRevision(record,updates);
  return Object.fromEntries(Object.entries(updates).filter(([key,value])=>JSON.stringify(value??'')!==JSON.stringify(record[key]??'')));
@@ -85,13 +110,17 @@ export function ReviewSelect({label,values,value,onChange,disabled=false,placeho
 export function Acknowledgment({record,profile,date,sign}){
  const [name,setName]=useState('');
  const [accepted,setAccepted]=useState(false);
- const current=currentAcknowledgment(record);
- const archived=record.acknowledgments.filter(entry=>entry!==current);
- const canSign=record.operator===profile&&record.status!=='Closed'&&!current;
+ const operators=escalatedOperators(record);
+ const archived=record.acknowledgments.filter(entry=>!operators.includes(entry.operator)||entry!==currentAcknowledgment(record,entry.operator));
+ const canSign=operators.includes(profile)&&record.status!=='Closed'&&!currentAcknowledgment(record,profile);
  return <section className="panel acknowledgment"><div className="panel-header"><h2>Operator acknowledgment</h2></div>
   <div className="review-padding">
-  {current?<p><strong>{current.signature}</strong> accepted revision {current.revision} on {date(current.signedAt)}.</p>:
-   <p>{record.operator?'Awaiting acknowledgment from '+record.operator+'.':'Link an assigned task to identify the signing operator.'}</p>}
+  {!operators.length&&<p>Link an assigned task to identify the signing operator.</p>}
+  {operators.map(operator=>{
+   const signed=currentAcknowledgment(record,operator);
+   return <p key={operator}>{signed?<><strong>{signed.signature}</strong> accepted revision {signed.revision} on {date(signed.signedAt)}.</>:
+    <>Awaiting acknowledgment from <strong>{operator}</strong>.</>}</p>;
+  })}
   {canSign&&<form onSubmit={e=>{e.preventDefault();if(accepted&&name.trim()===profile)sign(name.trim());}}>
    <label>Type your profile name<input aria-label="Signature name" value={name} onChange={e=>setName(e.target.value)} required /></label>
    <label className="signature-consent"><input type="checkbox" required checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>
@@ -128,38 +157,72 @@ export function RcaTimeline({record,entries,date}){
  </aside>;
 }
 
-export function DefectPerformance({records,profiles,groups:roster=groups,accountLabel=id=>id}){
- const [dimension,setDimension]=useState('Operator');
- const [account,setAccount]=useState('All accounts');
- const [team,setTeam]=useState('All teams');
- const accounts=[...new Set(records.map(record=>record.account).filter(Boolean))].sort();
- const teams=[...new Set(roster.map(group=>group.team))].sort();
- const shown=records.filter(record=>(account==='All accounts'||record.account===account)&&(team==='All teams'||record.team===team));
- const keys=(dimension==='Operator'?Object.keys(profiles).filter(person=>team==='All teams'||roster.some(group=>group.team===team&&group.members.includes(person))):
-  dimension==='Team'?(team==='All teams'?teams:[team]):(account==='All accounts'?accounts:[account]));
- const counts=new Map(keys.map(key=>[key,{total:0,open:0,critical:0,acknowledged:0}]));
- for(const record of shown){
-  const name=record[dimension.toLowerCase()]||'Unspecified';
-  const values=counts.get(name)??{total:0,open:0,critical:0,acknowledged:0};
-  values.total++;
-  values.open+=Number(record.status!=='Closed');
-  values.critical+=Number(record.severity==='Critical');
-  values.acknowledged+=Number(Boolean(currentAcknowledgment(record)));
-  counts.set(name,values);
+export function defectPeriod(day,mode){
+ return mode==='Year'?[day.slice(0,4)+'-01-01',(Number(day.slice(0,4))+1)+'-01-01']:reportPeriod(day,mode);
+}
+
+export function defectReportRows(records,{dimension,team,account,operator,from,through,zone}){
+ const rows=new Map();
+ for(const record of records){
+  const timestamp=record.createdAt==null?NaN:new Date(record.createdAt).getTime();
+  if(!Number.isFinite(timestamp)||(account&&record.account!==account))continue;
+  const day=dayAt(timestamp,zones[zone]);
+  if(day<from||day>=through)continue;
+  const links=record.taskAttributions.filter(item=>(!team||item.team===team)&&(!operator||item.operator===operator));
+  if((team||operator)&&!links.length)continue;
+  const keys=dimension==='Account'?[record.account]:[...new Set(links.map(item=>item[dimension.toLowerCase()]))];
+  for(const key of keys){
+   const matching=dimension==='Account'?links:links.filter(item=>item[dimension.toLowerCase()]===key);
+   const name=key||'Unspecified';
+   const row=rows.get(name)??{name,total:0,errors:0,open:0,critical:0,acknowledged:0};
+   row.total++;
+   row.errors+=new Set(matching.map(item=>item.task)).size;
+   row.open+=Number(record.status!=='Closed');
+   row.critical+=Number(record.severity==='Critical');
+   row.acknowledged+=Number(matching.length>0&&matching.every(item=>currentAcknowledgment(record,item.operator)));
+   rows.set(name,row);
+  }
  }
- const max=Math.max(1,...[...counts.values()].map(values=>values.total));
+ return [...rows.values()].sort((a,b)=>b.errors-a.errors||a.name.localeCompare(b.name));
+}
+
+export function DefectPerformance({records,profiles,groups:roster=groups,accountLabel=id=>id,zone}){
+ const [dimension,setDimension]=useState('Operator');
+ const [account,setAccount]=useState('');
+ const [team,setTeam]=useState('');
+ const [operator,setOperator]=useState('');
+ const [period,setPeriod]=useState('Month');
+ const [selectedDay,setSelectedDay]=useState('');
+ const latest=records.filter(record=>record.createdAt!=null).map(record=>new Date(record.createdAt).getTime()).filter(Number.isFinite).reduce((max,at)=>Math.max(max,at),-Infinity);
+ const day=selectedDay||dayAt(Number.isFinite(latest)?latest:Date.now(),zones[zone]);
+ const [from,through]=defectPeriod(day,period);
+ const last=dayOffset(through,-1);
+ const accounts=[...new Set(records.map(record=>record.account).filter(Boolean))].sort();
+ const links=records.flatMap(record=>record.taskAttributions);
+ const teams=[...new Set([...roster.map(group=>group.team),...links.map(item=>item.team).filter(Boolean)])].sort();
+ const operators=[...new Set([...Object.keys(profiles),...links.map(item=>item.operator)])].sort();
+ const rows=defectReportRows(records,{dimension,team,account,operator,from,through,zone});
+ const max=Math.max(1,...rows.map(row=>row.errors));
+ const options=(name,items,value,change,display=id=>id)=><label>{name}<select value={value} onChange={e=>change(e.target.value)}>
+  <option value="">All</option>{items.map(item=><option key={item} value={item}>{display(item)}</option>)}</select></label>;
  return <section className="panel defect-performance">
-  <div className="panel-header"><div><h2>RCA performance reporting</h2>
-   <p>Reported defect counts by linked operator, team, or account.</p></div>
-   <div className="timeline-controls">
-    <label>Group by<ReviewSelect label="Group RCA reports by" values={['Operator','Team','Account']} value={dimension} onChange={setDimension}/></label>
-    <label>Team<ReviewSelect label="Filter RCA by team" values={['All teams',...teams]} value={team} onChange={setTeam}/></label>
-    <label>Account<ReviewSelect label="Filter RCA by account" values={['All accounts',...accounts]} value={account} onChange={setAccount} labelValue={id=>id==='All accounts'?id:accountLabel(id)}/></label>
-   </div></div>
-  {counts.size>0?<div className="table-wrap"><FilterTable><thead><tr><th data-filter-label={dimension}>{dimension}</th><th>Reports</th><th>Open</th><th>Critical</th><th>Acknowledged</th></tr></thead>
-   <tbody>{[...counts.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([name,values])=><tr key={name}><th scope="row">{dimension==='Account'?accountLabel(name):name}</th>
-    <td className="defect-bar-cell"><span>{values.total}</span><span className="defect-bar" aria-hidden="true"><i style={{width:values.total/max*100+'%'}}/></span></td>
-    <td>{values.open}</td><td>{values.critical}</td><td>{values.acknowledged}</td></tr>)}</tbody></FilterTable></div>:
-   <p className="empty">No reports match these filters.</p>}
+  <div className="panel-header"><div><h2>Task errors by {dimension.toLowerCase()}</h2>
+   <p>Counts each linked task once per report, using the report’s creation date in your time zone.</p></div></div>
+  <div className="timeline-controls defect-report-controls">
+   <label>Period<ReviewSelect label="Reporting period" values={['Day','Week','Month','Year']} value={period} onChange={setPeriod}/></label>
+   <label>Date<input type="date" value={day} onChange={e=>setSelectedDay(e.target.value)}/></label>
+   <label>Group by<ReviewSelect label="Group RCA reports by" values={['Operator','Team','Account']} value={dimension} onChange={setDimension}/></label>
+   {options('Operator',operators,operator,setOperator)}
+   {options('Team',teams,team,setTeam)}
+   {options('Account',accounts,account,setAccount,accountLabel)}
+  </div>
+  <p className="productivity-note">{from}{last!==from&&' – '+last}</p>
+  <div className="table-wrap"><FilterTable exportName={'task-errors-'+period.toLowerCase()+'-'+from}
+   exportColumns={[['Period start',from],['Period end',last]]}><thead><tr>
+   <th data-filter-label={dimension}>{dimension}</th><th>Task errors</th><th>Reports</th><th>Open</th><th>Critical</th><th>Acknowledged</th></tr></thead>
+   <tbody>{rows.map(row=><tr key={row.name}><th scope="row">{dimension==='Account'?accountLabel(row.name):row.name}</th>
+    <td className="defect-bar-cell"><span>{row.errors}</span><span className="defect-bar" aria-hidden="true"><i style={{width:row.errors/max*100+'%'}}/></span></td>
+    <td>{row.total}</td><td>{row.open}</td><td>{row.critical}</td><td>{row.acknowledged}</td></tr>)}</tbody></FilterTable></div>
+  {!rows.length&&<p className="empty">No reports match these filters.</p>}
  </section>;
 }

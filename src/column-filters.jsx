@@ -1,4 +1,5 @@
 import {Icon} from './icons';
+import {downloadCsv} from './csv';
 import React,{useId,useLayoutEffect,useRef,useState} from 'react';
 
 export function matchesKeyword(value,keyword){
@@ -64,7 +65,7 @@ function cellValue(cell){
 
 const sameOptions=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
-export function FilterTable({children,onVisibleRows,...props}){
+export function FilterTable({children,onVisibleRows,exportName,exportColumns=[],...props}){
  const table=useRef(null);
  const [filters,setFilters]=useState({});
  const [options,setOptions]=useState({});
@@ -163,7 +164,7 @@ export function FilterTable({children,onVisibleRows,...props}){
    const choices=options[column]??[];
    const direction=sort?.column===column?sort.direction:null;
    const change=patch=>setFilters(current=>({...current,[column]:{...current[column],...patch}}));
-   return React.cloneElement(cell,{'data-column-filter':'','aria-sort':direction??undefined},cell.props.children,
+   return React.cloneElement(cell,{'data-column-filter':label,'aria-sort':direction??undefined},cell.props.children,
     <ColumnFilter {...{label,direction}} active={keyword||exact!=null||direction}
      onSort={next=>{setSortValues({});setSort(next?{column,direction:next}:null);}}>
      <KeywordInput value={keyword} onChange={value=>change({keyword:value})}/>
@@ -178,8 +179,27 @@ export function FilterTable({children,onVisibleRows,...props}){
   }
   return React.cloneElement(part,{},React.Children.map(part.props.children,header));
  }
+ function exportVisible(){
+  const node=table.current;
+  const columns=Array.from(node.tHead.rows[0].cells).flatMap((header,index)=>{
+   const label=header.dataset.filterLabel??header.dataset.columnFilter??cellValue(header);
+   return label&&!/^(select|selection|actions?)$/i.test(label)?[{label,index}]:[];
+  });
+  const data=[];
+  for(const body of node.tBodies){
+   for(const row of body.rows){
+    if(row.hidden||row.cells.length!==node.tHead.rows[0].cells.length)continue;
+    data.push([...exportColumns.map(([,value])=>value),...columns.map(({index})=>
+     row.cells[index].dataset.exportValue??cellValue(row.cells[index]))]);
+   }
+  }
+  downloadCsv(exportName,[...exportColumns.map(([label])=>label),...columns.map(({label})=>label)],data);
+ }
  return <table ref={table} {...props} data-column-sorted={hasSort||undefined}>
-  {empty&&<caption className="column-filter-empty">No records match these filters.</caption>}
+  {(empty||exportName)&&<caption className={exportName?'table-export':'column-filter-empty'}>
+   {empty&&<span>No records match these filters.</span>}
+   {exportName&&<button type="button" onClick={exportVisible}>Export CSV</button>}
+  </caption>}
   {React.Children.map(children,withFilters)}
  </table>;
 }

@@ -1,3 +1,4 @@
+import {downloadCsv} from './csv';
 import {Icon} from './icons';
 import {FilterTable} from './column-filters';
 import {scheduleLabel} from './auto-schedule';
@@ -130,7 +131,12 @@ export function Productivity({workPlan,tasks,timers,statuses,now,teamGroups,prof
      <option value="">All teams</option>{teams.map(name=><option key={name}>{name}</option>)}</select></label>
     <label>Team member<select value={member} onChange={event=>setMember(event.target.value)}>
      <option value="">All members</option>{roster.map(name=><option key={name}>{name}</option>)}</select></label>
-   </div></div>
+   </div>
+   <button type="button" onClick={()=>downloadCsv('productivity-summary-'+startDay,
+    ['From','Through','Team','Member','Completed tasks','Scheduled tasks','Worked time','Shift capacity','Utilization','Scheduled load'],
+    [[startDay,dayOffset(endDay,-1),team||'All teams',member||'All members',summary.completed,summary.scheduled,
+     hours(summary.worked),hours(summary.capacity),percentage(summary.used,summary.capacity),percentage(summary.planned,summary.capacity)]])}>Export CSV</button>
+  </div>
    <p className="productivity-note reporting-period">{rangeDay(from,zone)}{dayOffset(startDay,1)!==endDay&&' – '+rangeDay(through-1,zone)}</p>
    <div className="report-summary productivity-summary">
     {[
@@ -142,11 +148,12 @@ export function Productivity({workPlan,tasks,timers,statuses,now,teamGroups,prof
   </section>
   <TeamWorkTimeline {...{day,people,team,teamGroups,events,shifts,timeOff,zone,now,toInstant,typeLabel,navigate,archivedFiles}}/>
   <section className="panel"><div className="panel-header"><h2>Productivity charts</h2></div>
-   <div className="table-wrap"><FilterTable className="productivity-chart"><thead><tr><th scope="col">Team or member</th>
+   <div className="table-wrap"><FilterTable className="productivity-chart" exportName={'productivity-'+startDay}
+    exportColumns={[['From',startDay],['Through',dayOffset(endDay,-1)]]}><thead><tr><th scope="col">Group</th><th scope="col">Team or member</th>
     <th scope="col">Completed tasks</th><th scope="col">Scheduled tasks</th><th scope="col">Worked time</th>
     <th scope="col">Shift capacity</th><th scope="col">Utilization</th><th scope="col">Scheduled load</th></tr></thead>
-    {[['Teams',teamRows],['Members',individuals]].map(([label,rows])=><tbody key={label}><tr><th colSpan="7" scope="rowgroup">{label}</th></tr>
-     {rows.map(row=><tr key={row.name}><th scope="row">{row.name}</th>
+    {[['Teams',teamRows],['Members',individuals]].map(([label,rows])=><tbody key={label}><tr><th colSpan="8" scope="rowgroup">{label}</th></tr>
+     {rows.map(row=><tr key={row.name}><td>{label}</td><th scope="row">{row.name}</th>
       {['completed','scheduled'].map(kind=><td key={kind}><ChartBar label={kind} value={row[kind]} max={countScale} text={row[kind]}/></td>)}
       <td>{hours(row.worked)}</td><td>{hours(row.capacity)}</td>
       {['used','planned'].map(kind=><td key={kind}><ChartBar label={kind==='used'?'Utilization':'Scheduled load'}

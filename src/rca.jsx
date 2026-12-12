@@ -1,5 +1,5 @@
 import React, {useRef,useState} from 'react';
-import {defectAttribution, defectSeverities, defectStatuses} from './defect-review';
+import {defectAttribution, defectSeverities, defectStatuses, eligibleDefectTasks, escalatedOperators, linkedTaskIds} from './defect-review';
 
 export const rcaSections = [
  ['description','Incident summary'],
@@ -241,12 +241,17 @@ export function RichEditor({keyName:key,label,editor,allowTable=false,mentionUse
    </div>;
 }
 
-export function DefectForm({requests,tasks,config,save,cancel,reviewers,canReview,typeLabel=id=>id,accountLabel=id=>id,teamGroups}) {
+export function DefectForm({requests,tasks,config,save,cancel,reviewers,canReview,typeLabel=id=>id,teamGroups}) {
  const initial=config.existing;
  const [request,setRequest]=useState(initial?.request||config.request||requests[0]?.id||'');
- const [task,setTask]=useState(initial?.task||config.task||'');
- const [relatedTasks,setRelatedTasks]=useState(initial?.relatedTasks??[]);
- const linked=request===initial?.request&&task===initial?.task?initial:defectAttribution(request,task,requests,tasks,teamGroups);
+ const eligible=eligibleDefectTasks(request,tasks);
+ const [selected,setSelected]=useState(()=>initial?linkedTaskIds(initial):eligible.some(item=>item.id===config.task)?[config.task]:[]);
+ const [keyword,setKeyword]=useState('');
+ const linked=defectAttribution(request,selected,requests,tasks,teamGroups,request===initial?.request?initial:undefined);
+ const operators=escalatedOperators(linked);
+ const legacy=selected.filter(id=>!eligible.some(item=>item.id===id));
+ const labelFor=task=>[task.file,typeLabel(task.type),task.id,task.person].join(' · ');
+ const filtered=eligible.filter(task=>labelFor(task).toLocaleLowerCase().includes(keyword.trim().toLocaleLowerCase()));
  const reviewerOptions=current=>[...new Set(['',...reviewers,current||''])];
  const [original]=useState(()=>Object.fromEntries(rcaSections.map(([key])=>[key,rcaMarkup(initial,key)])));
  const editor=useRichEditors(original);
@@ -259,21 +264,19 @@ export function DefectForm({requests,tasks,config,save,cancel,reviewers,canRevie
   if(!fields.get('title').trim()||(!editors.current.description.textContent.trim()&&!editors.current.description.querySelector('img,table'))){
    setError('Enter a title and an incident summary or image.');return;
   }
-  save({...content,title:fields.get('title').trim(),filePath:fields.get('filePath').trim(),request,task,relatedTasks:relatedTasks.filter(id=>id!==task),
+  if(!selected.length&&(!initial||linkedTaskIds(initial).length||request!==initial.request)){
+   setError('Select at least one assigned task for this report.');return;
+  }
+  save({...content,title:fields.get('title').trim(),filePath:fields.get('filePath').trim(),request,task:selected[0]??'',relatedTasks:selected.slice(1),
    severity:fields.get('severity')??initial?.severity??'Major',status:fields.get('status')??initial?.status??'Open',
    assignedTo:fields.get('assignedTo')??initial?.assignedTo??'',reviewedBy:fields.get('reviewedBy')??initial?.reviewedBy??'',attachments:(initial?.attachments??[]).filter(item=>!legacyImage(item))});
  }}>
   <div className="form-grid">
    <label>Incident title<input name="title" defaultValue={initial?.title} required maxLength="120"/></label>
    <label>File path<input name="filePath" defaultValue={initial?.filePath} maxLength="400"/></label>
-   <label>Related request<select value={request} required onChange={e=>{setRequest(e.target.value);setTask('');setRelatedTasks([]);}}>
+   <label>Related request<select value={request} required onChange={e=>{setRequest(e.target.value);setSelected([]);setKeyword('');}}>
     {requests.map(r=><option key={r.id} value={r.id}>{r.id} · {r.title}</option>)}</select></label>
-   <label>Primary related task<select value={task} onChange={e=>{
-    setTask(e.target.value);setRelatedTasks(ids=>ids.filter(id=>id!==e.target.value));
-   }}><option value="">Request only</option>
-    {tasks.filter(t=>t.request===request).map(t=><option key={t.id} value={t.id}>{t.file} · {typeLabel(t.type)}</option>)}</select></label>
-   <div className="reported-operator"><small>Linked operator</small><strong>{linked?.operator||'—'}</strong></div>
-   <div className="reported-operator"><small>Team / account</small><strong>{linked?.team||'—'} / {accountLabel(linked?.account)||'—'}</strong></div>
+   <div className="reported-operator"><small>Escalated operators</small><strong>{operators.join(', ')||'—'}</strong></div>
    <label>Assigned to<select name="assignedTo" defaultValue={initial?.assignedTo||''} disabled={!canReview}>
     {reviewerOptions(initial?.assignedTo).map(person=><option key={person} value={person}>{person||'Unassigned'}</option>)}</select></label>
    <label>Reviewed by<select name="reviewedBy" defaultValue={initial?.reviewedBy||''} disabled={!canReview}>
@@ -281,13 +284,18 @@ export function DefectForm({requests,tasks,config,save,cancel,reviewers,canRevie
    <label>Severity<select name="severity" disabled={Boolean(initial)&&!canReview} defaultValue={initial?.severity||'Major'}>{defectSeverities.map(item=><option key={item}>{item}</option>)}</select></label>
    <label>Status<select name="status" disabled={!canReview} defaultValue={initial?.status||'Open'}>{defectStatuses.map(item=><option key={item}>{item}</option>)}</select></label>
   </div>
-  {tasks.some(item=>item.request===request&&item.id!==task)&&<details className="rca-extra-links" open={relatedTasks.length>0}>
-   <summary>Additional related tasks ({relatedTasks.length})</summary>
-   <div>{tasks.filter(item=>item.request===request&&item.id!==task).map(item=><label key={item.id}>
-    <input type="checkbox" checked={relatedTasks.includes(item.id)} onChange={e=>setRelatedTasks(ids=>
-     e.target.checked?[...ids,item.id]:ids.filter(id=>id!==item.id))}/>{item.file} · {typeLabel(item.type)} · {item.id}
-   </label>)}</div>
-  </details>}
+  <fieldset className="rca-task-picker">
+   <legend>Related tasks ({selected.length})</legend>
+   <p>Select one or more assigned tasks. Each selected task adds its operator to the escalation.</p>
+   <input type="search" aria-label="Find related tasks" placeholder="Find by file, task type, ID, or operator" value={keyword} onChange={e=>setKeyword(e.target.value)}/>
+   <div className="rca-task-options">
+    {legacy.map(id=><label key={id}><input type="checkbox" checked onChange={()=>setSelected(ids=>ids.filter(item=>item!==id))}/>
+     {tasks.find(item=>item.id===id)?.file||id} · Previously linked</label>)}
+    {filtered.map(item=><label key={item.id}><input type="checkbox" checked={selected.includes(item.id)} onChange={e=>
+     setSelected(ids=>e.target.checked?[...ids,item.id]:ids.filter(id=>id!==item.id))}/>{labelFor(item)}</label>)}
+    {!filtered.length&&<small>{eligible.length?'No assigned tasks match your search.':'This request has no assigned tasks available to link.'}</small>}
+   </div>
+  </fieldset>
   {rcaSections.map(([key,label])=><section key={key}><h2>{label}</h2>
    <RichEditor {...{keyName:key,label,editor}} allowTable/></section>)}
   {error&&<p className="error" role="alert">{error}</p>}

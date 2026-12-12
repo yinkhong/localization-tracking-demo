@@ -44,7 +44,7 @@ const trackedFields = {
  requests:['title','account','owner','status','risk','due','forecast','files','types','initialMinutes'],
  workflowFiles:['name','archivedAt'],
  tasks:['file','fileId','type','person','pages','status','due','scheduledStart','scheduledEnd','dependsOn','parentTask','spent','sessions'],
- defects:['title','severity','status','request','task','relatedTasks','description','filePath','steps','rootCause','corrective','preventive','attachments','assignedTo','reviewedBy','operator','team','account','acknowledgments'],
+ defects:['title','severity','status','request','task','relatedTasks','description','filePath','steps','rootCause','corrective','preventive','attachments','assignedTo','reviewedBy','operator','team','taskAttributions','account','acknowledgments'],
 };
 const recordNames = {requests:'Request',workflowFiles:'File',tasks:'Task',defects:'Defect'};
 const fieldNames = {
@@ -53,10 +53,11 @@ const fieldNames = {
  initialMinutes:'Estimated effort (min)',name:'File name',file:'Workflow file name',fileId:'Workflow file ID',scheduledStart:'Scheduled start',
  scheduledEnd:'Scheduled end',dependsOn:'Predecessor',parentTask:'Parent task',spent:'Recorded work (sec)',sessions:'Work sessions',
  severity:'Severity',request:'Related request',task:'Primary related task',relatedTasks:'Additional related tasks',description:'Incident summary',filePath:'File path',steps:'Steps & operators',rootCause:'Root cause',corrective:'Corrective actions',preventive:'Preventive actions',attachments:'Attachments',
- archivedAt:'Deleted at',timer:'Timer started at',assignedTo:'Assigned to',reviewedBy:'Reviewed by',operator:'Linked operator',team:'Team',acknowledgments:'Signed acknowledgment',
+ archivedAt:'Deleted at',timer:'Timer started at',assignedTo:'Assigned to',reviewedBy:'Reviewed by',operator:'Linked operator',team:'Team',taskAttributions:'Escalated operators by task',acknowledgments:'Signed acknowledgment',
 };
 const dateFields = ['due','forecast','scheduledStart','scheduledEnd','timer','archivedAt'];
 function trackedValue(key,value) {
+ if(key==='taskAttributions')return value?.map(item=>[item.task,item.operator,item.team].filter(Boolean).join(' · '))??[];
  if(key==='acknowledgments')return value?.map(entry=>entry.signature+' · revision '+entry.revision)??[];
  return key==='attachments' ? value?.map(file=>file.name) : value==='' ? null : value??null;
 }
@@ -150,7 +151,7 @@ export function ActivityLog({entries,date}) {
  return <section className="panel activity"><div className="panel-header"><h2>Activity log</h2>
   <label>User <select value={actor} onChange={e=>setActor(e.target.value)}>
    {['All users',...actors].map(name=><option key={name}>{name}</option>)}</select></label></div>
-  {visible.length?<div className="table-wrap"><FilterTable>
+  {visible.length?<div className="table-wrap"><FilterTable exportName="activity-log">
    <thead><tr><th>When</th><th>User</th><th>Action</th><th>Record</th><th>Field</th><th>Previous value</th><th>New value</th></tr></thead>
    <tbody>{visible.flatMap((entry,index)=>entry.changes.map(({key,from,to},line)=><tr key={index+'-'+line}>
     <td data-sort-value={entry.timestamp}>{date(entry.timestamp)}</td><td>{entry.actor}</td>

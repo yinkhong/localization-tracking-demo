@@ -1,3 +1,4 @@
+import {downloadCsv} from './csv';
 import {FilterTable} from './column-filters';
 import {scheduleLabel} from './auto-schedule';
 import React, {useState} from 'react';
@@ -120,16 +121,29 @@ export function ResourceTimeline({tasks, active, now, zone, date, navigate, toIn
   style:item.conflict?'scheduled-conflict':'planned',label:item.conflict?'Fixed · overlap':scheduleLabel(item.source)}))];
  const members = person ? [{name:'',team:'',members:[person]}] : roster.filter(g => (team==='All teams' || g.team===team) && (g.kind!=='team'||g.members.length));
  const dayEntries=entries.filter(e => e.startedAt < dayEnd && (e.end > dayStart || e.startedAt >= dayStart));
+ const entriesFor=(group,member)=>dayEntries.filter(e=>{
+  if(e.operator!==member)return false;
+  if(person)return true;
+  const preferred=e.task.type==='QC'?'QC':e.task.type==='Audio'?'Audio':e.task.type==='Braille'?'Braille':'DTP';
+  const available=roster.filter(g=>g.members.includes(member));
+  return group===(available.find(g=>g.team===preferred)??available[0]);
+ }).sort((a,b)=>a.startedAt-b.startedAt);
+ const exportTimeline=()=>downloadCsv('work-timeline-'+day,
+  ['Operator','Team','Subteam','Task ID','File','Task type','Status','Start','End'],
+  members.flatMap(group=>group.members.flatMap(member=>entriesFor(group,member).map(entry=>[
+   member,group.team,group.name,entry.task.id,entry.task.file,typeLabel(entry.task.type),entry.label,date(entry.startedAt),date(entry.end),
+  ]))));
  return <section className="panel resource">
   <div className="panel-header filters"><div><h2>{person ? 'Work timeline' : 'Team resources'}</h2>
    <p>{person ? 'Scheduled work and timed sessions for the selected day.' : 'Scheduled work and timed sessions by team and subteam.'}</p></div>
    <div className="timeline-controls">{!person&&<label>Team <select value={team} onChange={e=>setTeam(e.target.value)}>
     {['All teams',...teams].map(name=><option key={name}>{name}</option>)}</select></label>}
     <label>Day <input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label>
-    <button onClick={()=>setDay(localDay(Date.now(), zone))}>Today</button></div></div>
+    <button onClick={()=>setDay(localDay(Date.now(), zone))}>Today</button>
+    <button type="button" onClick={exportTimeline}>Export CSV</button></div></div>
   <div className="timeline-legend">{[['Scheduled','planned'],['Fixed overlap','scheduled-conflict'],['Paused session','worked'],['Completed session','complete'],['Running','running']].filter(([label])=>label).map(([label,style])=><span key={style}><i className={style}/>{label}</span>)}</div>
   {person&&<div className="profile-scheduled-work"><h3>Scheduled work</h3>
-   {schedule.some(item=>item.operator===person&&item.start<dayEnd&&item.end>dayStart)?<div className="table-wrap"><FilterTable>
+   {schedule.some(item=>item.operator===person&&item.start<dayEnd&&item.end>dayStart)?<div className="table-wrap"><FilterTable exportName={'scheduled-work-'+day}>
     <thead><tr><th>Task</th><th>Start</th><th>End</th><th>Schedule</th></tr></thead>
     <tbody>{schedule.filter(item=>item.operator===person&&item.start<dayEnd&&item.end>dayStart).map(item=><tr key={item.task.id+'-'+item.start}>
      <td><button type="button" className="link" onClick={()=>navigate('Task',item.task.id)}>{item.task.file}</button>
@@ -151,14 +165,7 @@ export function ResourceTimeline({tasks, active, now, zone, date, navigate, toIn
     {members.map(group=><React.Fragment key={group.team+group.name}>
      {!person&&<h3>{group.team} / {group.name}</h3>}
      {group.members.map(member=>{
-      const memberEntries=dayEntries.filter(e=>{
-       if (e.operator!==member) return false;
-       if (person) return true;
-       const preferred=e.task.type==='QC'?'QC':e.task.type==='Audio'?'Audio':e.task.type==='Braille'?'Braille':'DTP';
-       const available=roster.filter(g=>g.members.includes(member));
-       const match=available.find(g=>g.team===preferred) ?? available[0];
-       return group===match;
-      }).sort((a,b)=>a.startedAt-b.startedAt);
+      const memberEntries=entriesFor(group,member);
       return <div className="resource-member" key={member}><strong>{member}</strong>
        <div className="resource-lanes">{memberEntries.length ? memberEntries.map((e,index)=>{
         const start=Math.max(dayStart,e.startedAt);

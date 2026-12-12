@@ -1,3 +1,4 @@
+import {downloadCsv} from './csv';
 import {DiscussionCount} from './discussion';
 import {ColumnFilter,KeywordInput,matchesKeyword,compareColumn} from './column-filters';
 import React, {useState} from 'react';
@@ -88,7 +89,11 @@ export function Reporting({requests,tasks,taskStatuses,requestStatuses,taskTypes
  };
  return <section className="panel report-dashboard">
   <div className="panel-header"><div className="tabs">{['Tasks','Requests'].map(name=><button key={name} aria-pressed={view===name}
-   onClick={()=>{setView(name);setFilters({});setKeywords({});setSort({key:'due',ascending:true});}}>{name}</button>)}</div></div>
+   onClick={()=>{setView(name);setFilters({});setKeywords({});setSort({key:'due',ascending:true});}}>{name}</button>)}</div>
+   <button type="button" onClick={()=>downloadCsv(view.toLowerCase()+'-report',['ID',...columns.map(([key,label])=>
+    key==='effort'||key==='minutes'?label+' (minutes)':label)],sorted.map(row=>[row.id,...columns.map(([key])=>
+    key==='title'?row.title??row.file:key==='effort'||key==='minutes'?row[key]:shownValue(row,key))]))}>Export CSV</button>
+  </div>
   <div className="report-summary">
    <div><small>{view} shown</small><strong>{rows.length}</strong></div>
    <div><small>Recorded time</small><strong>{formatMinutes(Math.round(rows.reduce((sum,row)=>sum+row.minutes,0)))}</strong></div>

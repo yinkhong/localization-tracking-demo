@@ -1,3 +1,4 @@
+import {downloadCsv} from './csv';
 import {Icon} from './icons';
 import {FilterTable} from './column-filters';
 import React, {useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -104,6 +105,15 @@ export function TeamWorkTimeline({day,people,team,teamGroups,events,shifts,timeO
  const rows=memberMetrics(people,teamGroups,events,windows,leftDay.start,rightDay.start,team);
  const focusedDay=dates.find(date=>date.key===visibleDay)??dates[buffer];
  const detailEnd=dates[dates.indexOf(focusedDay)+1].start;
+ function exportTimeline(){
+  const data=rows.flatMap(row=>timelineItems(
+   row.rows,row.shifts,
+   unavailableWindows(timeOff[row.name]??[],toInstant,focusedDay.start,detailEnd),focusedDay.start,detailEnd,
+  ).map(item=>[row.name,kinds[item.kind],formatZoned(Math.max(focusedDay.start,item.start),zone,{dateStyle:'short',timeStyle:'short'}),
+   formatZoned(Math.min(detailEnd,item.end),zone,{dateStyle:'short',timeStyle:'short'}),item.task?.id,
+   item.task?.file,item.task&&typeLabel(item.task.type),item.detail]));
+  downloadCsv('team-timeline-'+focusedDay.key,['Member','Type','Start','End','Task ID','File','Task type','Detail'],data);
+ }
  return <section className="panel team-timeline">
   <div className="panel-header filters">
    <div><h2>Team work timeline</h2>
@@ -116,6 +126,7 @@ export function TeamWorkTimeline({day,people,team,teamGroups,events,shifts,timeO
      <output aria-label="Timeline resolution">{tickMinutes===60?'1 hour':tickMinutes+' min'}</output>
      <button aria-label="Zoom in" disabled={zoom===steps.length-1} onClick={()=>changeZoom(1)}><Icon name="plus"/></button>
     </div>
+    <button type="button" onClick={exportTimeline}>Export CSV</button>
     <button className="timeline-now-button" onClick={()=>{const instant=Date.now();jump(dayAt(instant,zones[zone]),instant);}}>Now</button>
    </div>
   </div>
@@ -203,17 +214,21 @@ function compactEvents(events,position,chartWidth){
  return groups;
 }
 
-function TimelineDetails({rows,shifts,absences,from,through,zone,typeLabel,navigate,archivedFiles}){
- const times=(start,end)=>time(start,zone)+(end>start?' – '+time(end,zone):'');
- const items=[
+function timelineItems(rows,shifts,absences,from,through){
+ return[
   ...shifts.map(([start,end])=>({kind:'shift',start,end})),
-  ...absences.map(item=>({...item,kind:'unavailable',detail:item.reason})),
+  ...absences.map(item=>({...item,kind:'unavailable',detail:item.reason??item.detail})),
   ...rows,
  ].filter(item=>item.kind==='completed'?item.start>=from&&item.start<through:item.end>from&&item.start<through)
   .sort((a,b)=>a.start-b.start);
+}
+
+function TimelineDetails({rows,shifts,absences,from,through,zone,typeLabel,navigate,archivedFiles}){
+ const times=(start,end)=>time(start,zone)+(end>start?' – '+time(end,zone):'');
+ const items=timelineItems(rows,shifts,absences,from,through);
  return <div className="timeline-details">
   <h3>{calendar(from,zone)} details</h3>
-  {items.length?<div className="table-wrap"><FilterTable><thead><tr><th>Type</th><th>Time</th><th>Task or availability</th></tr></thead>
+  {items.length?<div className="table-wrap"><FilterTable exportName={'timeline-details-'+dayAt(from,zones[zone])}><thead><tr><th>Type</th><th>Time</th><th>Task or availability</th></tr></thead>
    <tbody>{items.map((item,index)=><tr key={index}><td>{kinds[item.kind]}</td>
     <td>{times(Math.max(from,item.start),Math.min(through,item.end))}</td>
     <td>{item.task&&!archivedFiles.has(item.task.fileId)?

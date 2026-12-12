@@ -131,9 +131,17 @@ button.lane-caption { font-size:.78rem; padding-left:5px; }
 .defect-bar i { display:block; height:100%; background:var(--accent); }
 @media(max-width:970px) { .rca-layout { grid-template-columns:1fr; } .rca-timeline { position:static; grid-row:1; } }
 .rca-related .link { display:block; }
-.rca-extra-links { margin-top:14px; color:#27324f; }
-.rca-extra-links summary { cursor:pointer; font-weight:650; font-size:.87rem; }
-.rca-extra-links label { display:flex; align-items:center; gap:7px; margin-top:5px; font-size:.83rem; }
+.rca-task-picker { margin:16px 0; padding:12px; border:1px solid var(--line,#dde2e5); border-radius:8px; }
+.rca-task-picker legend { font-weight:650; }
+.rca-task-picker p { margin:0 0 10px; font-size:.85rem; }
+.rca-task-picker input[type="search"] { width:min(100%,400px); }
+.rca-task-options { max-height:190px; overflow:auto; margin-top:8px; }
+.rca-task-options label { display:flex; align-items:center; gap:8px; padding:6px 0; font-size:.85rem; }
+.rca-task-options label input { flex:none; }
+.defect-report-controls { padding:0 16px; }
+.table-export { padding:8px 12px; text-align:right; background:inherit; }
+.table-export span { margin-right:12px; }
+.overview-export { justify-content:flex-end; padding:0; margin-bottom:10px; }
 
 .status-picker { border-radius:8px; font-weight:700; min-width:112px; }
 .status-picker.amber,.status-picker option.amber { background-color:#fff1cc; color:#785000; border-color:#f0d78e; }

@@ -1,3 +1,4 @@
+import {downloadCsv} from './csv';
 import {Icon} from './icons';
 import {FilterTable} from './column-filters';
 import React, {useEffect,useMemo,useState} from 'react';
@@ -7,7 +8,7 @@ import {audit, bootstrapTimeline, Metadata, patchRecord, ResourceTimeline, Sessi
 import {ActivityLog, bulkWorkflowFields, bootstrapWorkflow, demoProfiles, FileKanban, FileWorkflows, InlineDue, TaskStatus, TaskTypePicker, withActivity, WorkflowIconAction, WorkflowOperator, ZonedInput} from './workflow';
 import {blockedTask, bootstrapStatuses, dependencyError, dependencyIds, initialStatuses, parentTaskIds, resolveTasks, StatusAdmin, StatusPicker, statusColor, statusGroup, workflowOrder} from './status';
 import {DefectForm, RcaBody} from './rca';
-import {Acknowledgment, bootstrapDefects, defectAttribution, defectChanges, DefectPerformance, defectSeverities, defectStatuses, canEditDefect, RcaTimeline, ReviewSelect, reviewRoles} from './defect-review';
+import {Acknowledgment, bootstrapDefects, defectAttribution, defectChanges, DefectPerformance, defectSeverities, defectStatuses, eligibleDefectTasks, escalatedOperators, linkedTaskIds, canEditDefect, RcaTimeline, ReviewSelect, reviewRoles} from './defect-review';
 import {formatPostedDate, formatZoned, zoneCode} from './time-zone';
 import {TaskRelationships, updateRelationships} from './task-relations';
 import {Reporting} from './reporting';
@@ -291,7 +292,7 @@ function App(){
   commit(label,(s,timestamp)=>{
    const current=s.defects.find(item=>item.id===id);
    if(!current)return s;
-   const changes=defectChanges(current,fields,{profile,role,profiles:s.profiles,requests:s.requests,tasks:s.tasks,timestamp,teamGroups:s.teamGroups},action);
+   const changes=defectChanges(current,fields,{profile,role,profiles:s.profiles,requests:s.requests,tasks:s.tasks.filter(item=>!s.workflowFiles.some(file=>file.id===item.fileId&&file.archivedAt)),timestamp,teamGroups:s.teamGroups},action);
    if(!changes||!Object.keys(changes).length)return s;
    return {...s,defects:s.defects.map(item=>item===current?patchRecord(item,changes,timestamp,'assignedTo'):item)};
   });
@@ -303,8 +304,13 @@ function App(){
    if(!canEditDefect(existing,profile,role))return;
    updateDefect(id,values,'edit',values.status!==existing.status&&values.status==='Closed'?'Closed defect report':'Updated defect report');
   }else{
+   const ids=linkedTaskIds(values);
+   const eligible=new Set(eligibleDefectTasks(values.request,tasks).map(item=>item.id));
+   if(!ids.length||ids.some(id=>!eligible.has(id))){
+    setNotice('Select at least one assigned task from this request.');return;
+   }
    commit('Created defect report',(s,timestamp)=>({...s,defects:[{
-    ...values,id,revision:1,acknowledgments:[],...defectAttribution(values.request,values.task,s.requests,s.tasks,s.teamGroups),
+    ...values,id,revision:1,acknowledgments:[],...defectAttribution(values.request,linkedTaskIds(values),s.requests,s.tasks,s.teamGroups),
     ...audit(timestamp,profile,Boolean(values.assignedTo)),
    },...s.defects]}));
   }
@@ -376,9 +382,7 @@ function App(){
     Object.hasOwn(fields,'pages')?{...fields,pagesManual:true}:fields,timestamp,'person'):
     branch.has(item.id)&&item.type!==fields.type?patchRecord(item,{type:fields.type},timestamp):item);
    const updated=fields.pages!=null?copyFirstPageCount(changed,task.fileId,id,s.workflowOrders?.[task.fileId],timestamp):changed;
-   const attributed=fields.person?s.defects.map(report=>report.task===id&&!report.operator&&report.status!=='Closed'?
-    patchRecord(report,defectAttribution(report.request,id,s.requests,updated,s.teamGroups),timestamp):report):s.defects;
-   return {...s,tasks:updated,defects:attributed};
+   return {...s,tasks:updated};
   });
  }
  function start(task){
@@ -493,15 +497,23 @@ function App(){
     people,canManage,editable,changeTask,taskAction,statusBadge,statuses,date,zone,localValue,toInstant,addSubtask,canAddSubtask,suggestOperator}}/>;
  }
  function requestTable(items){
-  return <div className="table-wrap"><FilterTable><thead><tr><th>Request</th><th>Account</th><th>Due</th><th>Forecast</th><th>Status</th><th>Delivery risk</th></tr></thead><tbody>{items.map(r=><tr key={r.id}><td><button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><DiscussionCount count={discussionCount('request',r.id)}/><small>{r.id} · {estimates[r.id]?.fileCount??0} created / {r.files} planned</small></td><td>{accountLabel(r.account)}</td><td data-sort-value={r.due?Date.parse(r.due):undefined}>{date(r.due)}</td><td data-sort-value={estimates[r.id]?.forecast}>{date(estimates[r.id]?.forecast)}{estimates[r.id]?.provisional&&estimates[r.id].forecast!=null&&<small>Provisional</small>}</td><td>{statusBadge(r.status,requestStatuses)}</td><td>{badge(estimates[r.id]?.risk??'Unscheduled')}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No matching requests.</div>}</div>;
+  return <div className="table-wrap"><FilterTable exportName={view==='Overview'?'recent-requests':'requests'}><thead><tr><th>Request</th><th>Account</th><th>Due</th><th>Forecast</th><th>Status</th><th>Delivery risk</th></tr></thead><tbody>{items.map(r=><tr key={r.id}><td><button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><DiscussionCount count={discussionCount('request',r.id)}/><small>{r.id} · {estimates[r.id]?.fileCount??0} created / {r.files} planned</small></td><td>{accountLabel(r.account)}</td><td data-sort-value={r.due?Date.parse(r.due):undefined}>{date(r.due)}</td><td data-sort-value={estimates[r.id]?.forecast}>{date(estimates[r.id]?.forecast)}{estimates[r.id]?.provisional&&estimates[r.id].forecast!=null&&<small>Provisional</small>}</td><td>{statusBadge(r.status,requestStatuses)}</td><td>{badge(estimates[r.id]?.risk??'Unscheduled')}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No matching requests.</div>}</div>;
  }
  function taskTable(items){
-  return <div className="table-wrap"><FilterTable><thead><tr><th>File / operation</th><th>Assignee</th><th>Due</th><th title="Estimated effort">Est.</th><th title="Recorded work time">Recorded</th><th>Status</th><th>Action</th></tr></thead><tbody>{items.map(t=>{const e=estimate(requestOf(t.request)?.account,t.type,t.pages);return <tr key={t.id}><td><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><DiscussionCount count={discussionCount('task',t.id)}/><small>{t.parentTask?'Subtask · ':''}{typeLabel(t.type)} · {t.id}</small></td><td>{parents.has(t.id)?'Subtasks only':canManage&&view==='Planning'?
+  return <div className="table-wrap"><FilterTable exportName={view==='Planning'?'team-dispatch':'tasks'}><thead><tr><th>File / operation</th><th>Assignee</th><th>Due</th><th title="Estimated effort">Est.</th><th title="Recorded work time">Recorded</th><th>Status</th><th>Action</th></tr></thead><tbody>{items.map(t=>{const e=estimate(requestOf(t.request)?.account,t.type,t.pages);return <tr key={t.id}><td><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><DiscussionCount count={discussionCount('task',t.id)}/><small>{t.parentTask?'Subtask · ':''}{typeLabel(t.type)} · {t.id}</small></td><td>{parents.has(t.id)?'Subtasks only':canManage&&view==='Planning'?
   <WorkflowOperator task={t} {...{people,suggestOperator}} disabled={isRunning(t.id)} save={fields=>changeTask(t.id,fields)}/>:
   t.person||'Unassigned'}</td><td data-sort-value={t.due?Date.parse(t.due):undefined}>{date(t.due)}</td><td>{parents.has(t.id)?'—':formatMinutes(e.minutes)}{!parents.has(t.id)&&e.source==='Historical'&&<small>Historical</small>}</td><td className="recorded-effort">{t.workflowGroup?'—':recordedEffort(t)}</td><td>{statusBadge(t.status)}</td><td>{taskAction(t)}</td></tr>;})}</tbody></FilterTable>{!items.length&&<div className="empty">No matching tasks.</div>}</div>;
  }
  function defectTable(items){
- return <div className="table-wrap"><FilterTable><thead><tr><th>Finding</th><th>Related request</th><th>Severity</th><th>Status</th></tr></thead><tbody>{items.map(d=><tr key={d.id}><td><button className="link record" onClick={()=>navigate('Defect',d.id)}>{d.title}</button><DiscussionCount count={discussionCount('defect',d.id)}/><small>{d.id}</small></td><td><button className="link" onClick={()=>navigate('Request',d.request)}>{d.request}</button></td><td>{badge(d.severity)}</td><td>{badge(d.status)}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No findings to show.</div>}</div>;
+  return <div className="table-wrap"><FilterTable exportName="defect-reports"><thead><tr>
+   <th>Finding</th><th>Related request</th><th>Related tasks</th><th>Escalated operators</th><th>Severity</th><th>Status</th>
+  </tr></thead><tbody>{items.map(d=><tr key={d.id}>
+   <td><button className="link record" onClick={()=>navigate('Defect',d.id)}>{d.title}</button>
+    <DiscussionCount count={discussionCount('defect',d.id)}/><small>{d.id}</small></td>
+   <td><button className="link" onClick={()=>navigate('Request',d.request)}>{d.request}</button></td>
+   <td>{linkedTaskIds(d).join(', ')||'—'}</td><td>{escalatedOperators(d).join(', ')||'—'}</td>
+   <td>{badge(d.severity)}</td><td>{badge(d.status)}</td>
+  </tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No findings to show.</div>}</div>;
  }
  const canNavigate=name=>name==='Productivity'?role==='Manager':
   canManage||['Requests','My work','Defects','News feed'].includes(name)||canSeeResources&&name==='Planning';
@@ -611,6 +623,9 @@ function App(){
  {view==='My work'&&<NewsFeed key={profile+'-landing'} {...newsProps} landing openArchive={()=>navigate('News feed')}/>}
  {view==='News feed'&&<NewsFeed key={profile+'-archive'} {...newsProps}/>}
  {view==='Overview'&&<>
+ <div className="panel-header overview-export">
+  <button type="button" onClick={()=>downloadCsv('delivery-overview',['Metric','Count'],stats.map(([label,value])=>[label,value]))}>Export delivery summary CSV</button>
+ </div>
  <div className="metrics" aria-label="Delivery summary">{stats.map(([label,value,detail],index)=>
   <button type="button" className="metric" key={label} onClick={()=>navigate(['Requests','Requests','Planning','Defects'][index])}>
    <span className="metric-top">{label}</span><strong>{value}</strong><small>{detail}</small>
@@ -631,11 +646,12 @@ function App(){
   <NewsFeed key={profile+'-landing'} {...newsProps} landing openArchive={()=>navigate('News feed')}/>
  </div>
  <section className="panel"><div className="panel-header"><h2>Recent requests</h2><button onClick={()=>navigate('Requests')}>View all requests</button></div>{requestTable(requests.slice(0,4))}</section>
- <section className="panel chart overview-quality"><div className="panel-header"><div><h2>Quality trend</h2><p>Confirmed defects per 100 inspected pages</p></div><span className="subtle">Last 4 weeks</span></div><div className="bars" aria-label="Example quality trend: 1.2, 0.9, 0.7, 0.6"><div className="chart-grid"/>{[1.2,.9,.7,.6].map((v,i)=><div className="bar-column" key={i}><div style={{height:(v/1.2)*86+'%'}} className="chart-bar"><span>{v.toFixed(1)}</span></div><small>Week {i+1}</small></div>)}</div></section></>}
+ <section className="panel chart overview-quality"><div className="panel-header"><div><h2>Quality trend</h2><p>Confirmed defects per 100 inspected pages</p></div><button type="button" onClick={()=>downloadCsv('sample-quality-trend',['Week','Sample defects per 100 inspected pages'],
+  [1.2,.9,.7,.6].map((value,index)=>[index+1,value]))}>Export CSV</button></div><div className="bars" aria-label="Example quality trend: 1.2, 0.9, 0.7, 0.6"><div className="chart-grid"/>{[1.2,.9,.7,.6].map((v,i)=><div className="bar-column" key={i}><div style={{height:(v/1.2)*86+'%'}} className="chart-bar"><span>{v.toFixed(1)}</span></div><small>Week {i+1}</small></div>)}</div></section></>}
 
  {view==='Productivity'&&role==='Manager'&&<Productivity workPlan={workPlan} tasks={allTasks} shifts={{...shiftDefaults,...shifts}} {...{timers,statuses,now,teamGroups,profiles,zone,toInstant,navigate,typeLabel,archivedFiles,timeOff,breakPlans,breakLogs,activeBreaks}}/>}
  {view==='Reporting'&&canManage&&<Reporting {...{discussionCount}} taskStatuses={statuses} requests={requests.map(request=>({...request,initialMinutes:estimates[request.id]?.missing?null:estimates[request.id]?.effort}))} {...{tasks,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups,accountLabel}}/>}
- {view==='Overview'&&role==='Manager'&&<DefectPerformance records={defects} profiles={profiles} groups={teamGroups} accountLabel={accountLabel}/>}
+ {(view==='Reporting'&&canManage||view==='Overview'&&role==='Manager')&&<DefectPerformance records={defects} profiles={profiles} groups={teamGroups} {...{accountLabel,zone}}/>}
  {view==='Requests'&&<section className="panel">{requestTable(requests)}</section>}
  {view==='Request'&&req&&<><section className="panel summary"><div><small>Account</small>{canManage?<AccountPicker
   value={req.account} accounts={accounts} editor={accountEditor} onChange={account=>{
@@ -773,12 +789,14 @@ function App(){
    </div>
    <div className="properties rca-related">
     <div><small>Related request</small><button className="link" onClick={()=>navigate('Request',defect.request)}>{requestOf(defect.request)?.title||defect.request}</button></div>
-    <div><small>Related tasks</small>{defect.task?<button className="link" onClick={()=>navigate('Task',defect.task)}>
-     {taskOf(defect.task)?.file||defect.task} · Primary</button>:<strong>—</strong>}
-     {defect.relatedTasks.map(id=><button className="link" key={id} onClick={()=>navigate('Task',id)}>
-      {taskOf(id)?.file||id} · {typeLabel(taskOf(id)?.type)||id}</button>)}</div>
-    <div><small>Linked operator</small><strong>{defect.operator||'—'}</strong></div>
-    <div><small>Team</small><strong>{defect.team||'—'}</strong></div>
+    <div><small>Related tasks</small>{linkedTaskIds(defect).map(id=>{
+     const item=taskOf(id);
+     const label=item?[item.file,typeLabel(item.type),id].join(' · '):id;
+     return item&&tasks.includes(item)?<button className="link" key={id} onClick={()=>navigate('Task',id)}>{label}</button>:
+      <strong key={id}>{label}</strong>;
+    })}{!linkedTaskIds(defect).length&&<strong>—</strong>}</div>
+    <div><small>Escalated operators</small><strong>{escalatedOperators(defect).join(', ')||'—'}</strong></div>
+    <div><small>Teams</small><strong>{[...new Set(defect.taskAttributions.map(item=>item.team).filter(Boolean))].join(', ')||'—'}</strong></div>
     <div><small>Account</small><strong>{accountLabel(defect.account)||'—'}</strong></div>
    </div>
   </section>
@@ -849,10 +867,7 @@ function App(){
     if(s.profiles[s.profile].role==='Operator')return s;
     const result=bulkWorkflowUpdate(s.tasks,dialog.ids,dialog.field,value,s.statuses,Object.values(s.activeTimers),at);
     if(result.error)return s;
-    const selected=new Set(dialog.ids);
-    const defects=dialog.field==='person'&&value?s.defects.map(report=>selected.has(report.task)&&!report.operator&&report.status!=='Closed'?
-     patchRecord(report,defectAttribution(report.request,report.task,s.requests,result.tasks,s.teamGroups),at):report):s.defects;
-    return {...s,tasks:result.tasks,defects};
+    return {...s,tasks:result.tasks};
    },timestamp);
    setDialog(null);setNotice('Selected tasks updated');
   }}/>}

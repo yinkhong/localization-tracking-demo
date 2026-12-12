@@ -14,7 +14,7 @@ export const demoTasks = [
  {id:'FT-1056',request:'RQ-1045',file:'Benefits Summary.docx',type:'QC',pages:16,status:'Complete',person:'Alex',spent:1080,due:'2026-11-24T00:00:00Z'},
 ];
 export const demoDefects = [
- {id:'DF-0087',title:'Incorrect footer code',request:'RQ-1042',task:'FT-1050',severity:'Major',status:'Under review',description:'<b>Expected:</b> The approved footer code appears on every page.<br><b>Actual:</b> Page 4 shows the previous version code.',attachments:[]}
+ {id:'DF-0087',createdAt:'2026-11-24T22:00:00Z',title:'Incorrect footer code',request:'RQ-1042',task:'FT-1050',severity:'Major',status:'Under review',description:'<b>Expected:</b> The approved footer code appears on every page.<br><b>Actual:</b> Page 4 shows the previous version code.',attachments:[]}
 ];
 export const history = {
  'Account A':{Formatting:[32,24,2],QC:[14,19,1],Preflight:[10,12,1]},
