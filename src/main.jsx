@@ -1,7 +1,7 @@
 import {downloadCsv} from './csv';
 import {Icon} from './icons';
 import {FilterTable} from './column-filters';
-import React, {useEffect,useMemo,useState} from 'react';
+import React, {useEffect,useMemo,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {demoRequests,demoTasks,demoDefects,estimate,formatMinutes,operatorRanking,zones} from './data';
 import {audit, bootstrapTimeline, Metadata, patchRecord, ResourceTimeline, SessionList, TimelineAdmin, timelineRoles} from './timeline';
@@ -52,6 +52,17 @@ function load(){
 }
 function App(){
  const [state,setState]=useState(load),[view,setView]=useState(()=>state.profiles[state.profile].role==='Operator'?'My work':'Overview'),[record,setRecord]=useState(''),[dialog,setDialog]=useState(null),[notice,setNotice]=useState(''),[workflowError,setWorkflowError]=useState(''),[now,setNow]=useState(Date.now()),[mode,setMode]=useState('Table'),[projectTab,setProjectTab]=useState('Tasks'),[fileFocus,setFileFocus]=useState(null);
+ const mobileNavigation=useRef(null);
+ const mobileNavigationClose=useRef(null);
+ const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
+ useEffect(()=>{
+  const desktop=window.matchMedia('(width > 650px)');
+  function closeOnDesktop(event){
+   if(event.matches)mobileNavigation.current?.close();
+  }
+  desktop.addEventListener('change',closeOnDesktop);
+  return ()=>desktop.removeEventListener('change',closeOnDesktop);
+ },[]);
  const {requests,tasks:allTasks,defects,timelineAccess,activityAccess,activeTimers,profile,profiles,workflowFiles,activity,statuses,requestStatuses,taskTypes=defaultTaskTypes,workflowOrders={},deletedTasks=[],teamGroups=defaultTeamGroups,accounts=defaultAccounts}=state;
  const {role,zone,autoFloatTaskTimer=true,qualifiedAccounts}=profiles[profile];
  const [qualificationPerson,setQualificationPerson]=useState(profile);
@@ -109,7 +120,7 @@ function App(){
  const historyDate=value=>formatZoned(value,zone,{...displayTime,year:'numeric',month:'short',day:'numeric',second:'2-digit'});
  const date=value=>formatZoned(value,zone,{...displayTime,month:'short',day:'numeric'});
  const short=value=>formatZoned(value,zone,displayTime);
- const navigate=(next,id='')=>{setDialog(null);setWorkflowError('');setView(next);setRecord(id);setProjectTab('Tasks');setFileFocus(null);window.scrollTo(0,0);};
+ const navigate=(next,id='')=>{mobileNavigation.current?.close();setDialog(null);setWorkflowError('');setView(next);setRecord(id);setProjectTab('Tasks');setFileFocus(null);window.scrollTo(0,0);};
  useEffect(()=>{
   if(projectTab!=='Files & workflows'||!fileFocus)return;
   const workflow=document.getElementById('workflow-'+fileFocus);
@@ -563,10 +574,9 @@ function App(){
   trail.push(...chain);
  }
  if((!relatedRequest&&view!=='Overview')||view==='Defect')trail.push([view,view,record]);
- return <div className="app">
- <aside className="sidebar"><div className="brand">
-  <span className="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 6h14M5 12h9M5 18h5"/><circle cx="18" cy="17" r="2.5"/></svg></span>
-  <span>Production<small>Localization tracker</small></span></div>
+ const brand=<div className="brand"><span className="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 6h14M5 12h9M5 18h5"/><circle cx="18" cy="17" r="2.5"/></svg></span>
+  <span>Production<small>Localization tracker</small></span></div>;
+ const navigation=<>
  <nav className="workspace-nav" aria-label="Main navigation">{groups.map(([label,items])=>{
   const visible=items.filter(canNavigate);
   if(!visible.length)return null;
@@ -580,9 +590,34 @@ function App(){
    })}
   </div>;
  })}</nav>
- <div className="sidebar-bottom">{role==='Manager'&&<button className="sidebar-link" onClick={()=>navigate('Admin')}>Admin console</button>}
- <button className="account" onClick={()=>navigate('Profile')} aria-label={'Open '+profile+'’s profile'}><span className="avatar">{profile[0]}</span><span><strong>{profile}</strong><small>{role} · Demo</small></span></button></div>
- </aside>
+ <div className="sidebar-bottom">{role==='Manager'&&<button className="sidebar-link" aria-current={view==='Admin'?'page':undefined} onClick={()=>navigate('Admin')}>Admin console</button>}
+ <button className="account" aria-current={view==='Profile'?'page':undefined} onClick={()=>navigate('Profile')} aria-label={'Open '+profile+'’s profile'}><span className="avatar">{profile[0]}</span><span><strong>{profile}</strong><small>{role} · Demo</small></span></button></div>
+ </>;
+ return <div className="app">
+ <aside className="sidebar">{brand}{navigation}</aside>
+ <div className="mobile-navigation-bar">
+  {brand}
+  <button type="button" className="mobile-navigation-toggle" aria-controls="mobile-navigation"
+   aria-expanded={mobileMenuOpen} onClick={event=>{
+    event.currentTarget.focus();
+    mobileNavigation.current.showModal();
+    mobileNavigationClose.current.focus();
+    setMobileMenuOpen(true);
+   }}>
+   <Icon name="menu" size={19}/>Menu
+  </button>
+ </div>
+ <dialog id="mobile-navigation" ref={mobileNavigation} className="mobile-navigation" aria-label="Workspace navigation"
+  onClose={()=>setMobileMenuOpen(false)}
+  onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.close();}}>
+  <div className="sidebar">
+   <div className="mobile-navigation-heading">{brand}
+    <button type="button" className="mobile-navigation-toggle" aria-label="Close navigation"
+     ref={mobileNavigationClose} onClick={()=>mobileNavigation.current.close()}><Icon name="x" size={20}/></button>
+   </div>
+   {navigation}
+  </div>
+ </dialog>
  <div className="body">
  <header className="top"><nav className="crumb" aria-label="Breadcrumb"><ol>{trail.map(([label,page,id],index)=>
   <li key={page+id}>{index===trail.length-1?<span aria-current="page">{label}</span>:
