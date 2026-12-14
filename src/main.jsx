@@ -6,7 +6,7 @@ import {createRoot} from 'react-dom/client';
 import {demoRequests,demoTasks,demoDefects,estimate,formatMinutes,operatorRanking,zones} from './data';
 import {audit, bootstrapTimeline, Metadata, patchRecord, ResourceTimeline, SessionList, TimelineAdmin, timelineRoles} from './timeline';
 import {ActivityLog, bulkWorkflowFields, bootstrapWorkflow, demoProfiles, FileKanban, FileWorkflows, InlineDue, TaskStatus, TaskTypePicker, withActivity, WorkflowIconAction, WorkflowOperator, ZonedInput} from './workflow';
-import {blockedTask, bootstrapStatuses, dependencyError, dependencyIds, initialStatuses, parentTaskIds, resolveTasks, StatusAdmin, StatusPicker, statusColor, statusGroup, workflowOrder} from './status';
+import {blockedTask, bootstrapStatuses, dependencyError, dependencyIds, finalizingStatusId, initialStatuses, parentTaskIds, resolveTasks, rollUpRequestStatuses, StatusAdmin, StatusPicker, statusColor, statusGroup, workflowOrder} from './status';
 import {DefectForm, RcaBody} from './rca';
 import {Acknowledgment, bootstrapDefects, defectAttribution, defectChanges, DefectPerformance, defectSeverities, defectStatuses, eligibleDefectTasks, escalatedOperators, linkedTaskIds, canEditDefect, RcaTimeline, ReviewSelect, reviewRoles} from './defect-review';
 import {formatPostedDate, formatZoned, zoneCode} from './time-zone';
@@ -133,7 +133,7 @@ function App(){
  },[projectTab,fileFocus]);
  function catalogDeleteReason(s,catalog,id){
   const savedTasks=[...s.tasks,...(s.deletedTasks??[])];
-  if((catalog==='statuses'&&initialStatuses.some(status=>status.id===id))||(catalog==='requestStatuses'&&id==='Ready')){
+  if((catalog==='statuses'&&initialStatuses.some(status=>status.id===id))||(catalog==='requestStatuses'&&(id==='Ready'||id===finalizingStatusId(s.requestStatuses)))){
    return 'This status is used by workflow automation and can be renamed.';
   }
   const inUse=catalog==='requestStatuses'?s.requests.some(item=>item.status===id):
@@ -296,7 +296,8 @@ function App(){
     if(!completed(task)&&old?.completedAt)return {...task,completedAt:null,completedBy:null};
     return task;
    })};
-   return withActivity(s,next,profile,timestamp,action);
+   const rolledUp=next.tasks!==s.tasks||next.workflowFiles!==s.workflowFiles?rollUpRequestStatuses(next,timestamp,s):next;
+   return withActivity(s,rolledUp,profile,timestamp,action);
   });
  }
  function updateDefect(id,fields,action='edit',label='Updated defect report'){

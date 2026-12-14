@@ -2,7 +2,7 @@ import {Icon} from './icons';
 import {DiscussionCount} from './discussion';
 import {FilterTable} from './column-filters';
 import {prerequisiteGroups} from './workflow-order';
-import {blockedTask, dependencyIds, incompletePredecessors, isDependencyStatus, parentTaskIds, StatusPicker, statusColor, statusGroup, workflowOrder} from './status';
+import {blockedTask, dependencyIds, incompletePredecessors, isDependencyStatus, parentTaskIds, StatusPicker, statusColor, statusGroup, workflowOrder, workflowProgress} from './status';
 import React, {useState} from 'react';
 import {zoneCode} from './time-zone';
 import {estimate, formatMinutes} from './data';
@@ -222,20 +222,9 @@ export function TaskTypePicker({value,taskTypes,onChange,editor,label='Task type
 
 export function FileKanban({files,tasks,statuses,openFile}){
  const columns={'To-do':[],'In progress':[],'Complete':[]};
- const parents=parentTaskIds(tasks);
- const byFile=new Map();
- for(const task of tasks){
-  if(parents.has(task.id))continue;
-  const counts=byFile.get(task.fileId)??{total:0,complete:0,started:false};
-  const group=statusGroup(statuses,task.status);
-  counts.total++;
-  if(group==='Complete')counts.complete++;
-  if(group!=='To-do')counts.started=true;
-  byFile.set(task.fileId,counts);
- }
+ const progress=workflowProgress(tasks,statuses);
  for(const file of files){
-  const {total,complete,started}=byFile.get(file.id)??{total:0,complete:0,started:false};
-  const group=total>0&&total===complete?'Complete':started?'In progress':'To-do';
+  const {total,complete,group}=progress(file.id);
   columns[group].push({file,total,complete});
  }
  return <div className="file-kanban" aria-label="File workflow board">
@@ -292,6 +281,7 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
   setDrag(null);setTarget(null);
  }
  if(!files.length)return <p className="empty">Add a file to create its workflow.</p>;
+ const progress=workflowProgress(tasks,statuses);
  const visibleTasks=parentId?tasks.filter(task=>task.parentTask===parentId):tasks;
  const selectedIds=visibleTasks.filter(task=>!task.workflowGroup&&selection.has(task.id)).map(task=>task.id);
  return <div className="file-workflows">
@@ -304,7 +294,7 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
   {files.map(file=>{
   const items=tasks.filter(task=>task.fileId===file.id);
   const parents=parentTaskIds(items);
-  const leaves=items.filter(task=>!parents.has(task.id));
+  const {total,complete,group}=progress(file.id);
   const orderedRows=workflowOrder(items,orders[file.id]);
   const rows=parentId?orderedRows.filter(task=>task.parentTask===parentId):orderedRows;
   const {segments,lanes}=prerequisiteGroups(rows);
@@ -321,7 +311,10 @@ export function FileWorkflows({files,tasks,account,people,canManage,editable,loc
     <strong>{file.name}</strong>
     {canManage&&<button type="button" className="file-rename" title="Rename file" aria-label={'Rename file '+file.name}
      onClick={event=>{event.preventDefault();event.stopPropagation();editFile(file);}}><Icon name="pencil"/></button>}
-    <span className="file-progress">{leaves.filter(task=>statusGroup(statuses,task.status)==='Complete').length} / {leaves.length} complete</span>
+    <span className="file-progress">
+     <span className={'badge '+statusColor(group)}>{group==='Complete'?'Completed':group}</span>
+     <small>{complete} / {total} complete</small>
+    </span>
     {canManage&&<button type="button" className="file-delete file-danger" aria-label={'Delete file '+file.name}
      onClick={event=>{event.preventDefault();event.stopPropagation();deleteFile(file);}}>Delete</button>}
    </summary>

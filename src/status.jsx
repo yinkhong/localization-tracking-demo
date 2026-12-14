@@ -1,5 +1,6 @@
 import React, {useId,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {isCancelled} from './productivity-data.js';
 
 export const groups = ['To-do','In progress','Complete'];
 export const initialStatuses = [
@@ -232,9 +233,61 @@ export function resolveTasks(tasks,statuses,timestamp) {
  return prior;
 }
 
+const finalizingStatus={id:'Finalizing',label:'Finalizing',group:'In progress'};
+export const finalizingStatusId=statuses=>(statuses.find(status=>status.id===finalizingStatus.id||status.workflowFinalizing)??statuses.find(
+ status=>status.label.toLowerCase()==='finalizing'&&status.group==='In progress',
+))?.id;
+
+const emptyWorkflow={total:0,complete:0,group:'To-do'};
+export function workflowProgress(tasks,statuses){
+ const parents=parentTaskIds(tasks);
+ const byFile=new Map();
+ for(const task of tasks){
+  if(parents.has(task.id)||task.workflowGroup)continue;
+  const counts=byFile.get(task.fileId)??{...emptyWorkflow};
+  const group=statusGroup(statuses,task.status);
+  counts.total++;
+  if(group==='Complete'&&!isCancelled(task,statuses))counts.complete++;
+  if(group==='In progress'||group==='Complete')counts.group='In progress';
+  byFile.set(task.fileId,counts);
+ }
+ for(const counts of byFile.values())if(counts.total===counts.complete)counts.group='Complete';
+ return id=>byFile.get(id)??emptyWorkflow;
+}
+
+function completedRequestWorkflows(state){
+ const progress=workflowProgress(state.tasks,state.statuses);
+ const complete=new Set(),incomplete=new Set();
+ for(const file of state.workflowFiles){
+  if(file.archivedAt)continue;
+  (progress(file.id).group==='Complete'?complete:incomplete).add(file.request);
+ }
+ for(const id of incomplete)complete.delete(id);
+ return complete;
+}
+
+export function rollUpRequestStatuses(state,timestamp,previous){
+ const finalizing=finalizingStatusId(state.requestStatuses);
+ const complete=completedRequestWorkflows(state);
+ const previouslyComplete=previous?completedRequestWorkflows(previous):new Set();
+ const inProgress=state.requestStatuses.find(status=>status.id==='In progress'&&status.group==='In progress')??
+  state.requestStatuses.find(status=>status.group==='In progress'&&status.id!==finalizing);
+ const requests=state.requests.map(request=>{
+  if(statusGroup(state.requestStatuses,request.status)==='Complete')return request;
+  let status=request.status;
+  if(complete.has(request.id)&&!previouslyComplete.has(request.id))status=finalizing;
+  if(!complete.has(request.id)&&previouslyComplete.has(request.id)&&status===finalizing)status=inProgress?.id??'Ready';
+  return status&&status!==request.status?{...request,status,modifiedAt:timestamp}:request;
+ });
+ return requests.some((request,index)=>request!==state.requests[index])?{...state,requests}:state;
+}
+
 export function bootstrapStatuses(state) {
  const stored=state.statuses??initialStatuses;
- const requestStatuses=state.requestStatuses??stored.filter(status=>!isDependencyStatus(status.id));
+ const requestCatalog=state.requestStatuses??stored.filter(status=>!isDependencyStatus(status.id));
+ const existingFinalizing=finalizingStatusId(requestCatalog);
+ const requestStatuses=existingFinalizing?requestCatalog.map(status=>status.id===existingFinalizing&&existingFinalizing!==finalizingStatus.id?
+  {...status,workflowFinalizing:true}:status):[...requestCatalog,finalizingStatus];
  const statuses=[...stored,...initialStatuses.filter(status=>!stored.some(item=>item.id===status.id||
   status.id==='Cancelled'&&/^cancell?ed$/i.test(item.label)))];
  const timestamp=Date.now();
@@ -251,5 +304,6 @@ export function bootstrapStatuses(state) {
    openedWith:running.openedWith??'Started',closedWith:'Paused',
   }]};
  });
- return {...state,statuses,requestStatuses,activeTimers,tasks:resolveTasks(tasks,statuses,timestamp)};
+ const initialized={...state,statuses,requestStatuses,activeTimers,tasks:resolveTasks(tasks,statuses,timestamp)};
+ return existingFinalizing?initialized:rollUpRequestStatuses(initialized,timestamp);
 }
