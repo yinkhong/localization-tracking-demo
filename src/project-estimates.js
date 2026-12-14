@@ -1,7 +1,8 @@
 import {estimate} from './data.js';
 import {planWork} from './auto-schedule.js';
-import {defaultShift,isCancelled} from './productivity-data.js';
-import {dependencyIds,parentTaskIds,statusGroup} from './status.jsx';
+import {isCancelled,teamByType} from './productivity-data.js';
+import {teamMembers} from './team-memberships.js';
+import {parentTaskIds,statusGroup} from './status.jsx';
 
 const time=value=>value==null?NaN:new Date(value).getTime();
 
@@ -11,21 +12,19 @@ export function requestEstimates(input,files){
  const leaves=tasks.filter(task=>!parents.has(task.id)&&!task.workflowGroup&&!isCancelled(task,statuses));
  const open=task=>statusGroup(statuses,task.status)!=='Complete'&&!isCancelled(task,statuses);
  const requestById=new Map(requests.map(request=>[request.id,request]));
- const forecastShifts={...input.shifts},leave={...input.leave};
- // Provisional capacity is separate from operator reservations and never changes assignments.
- const scheduledTasks=tasks.map(task=>{
-  if(task.person||!open(task)||parents.has(task.id)||task.workflowGroup)return task;
-  const owner=requestById.get(task.request)?.owner;
-  const person='forecast:'+task.request;
-  forecastShifts[person]=input.shifts[owner]??defaultShift('Pacific');
-  leave[person]=input.leave[owner]??[];
-  return {...task,person};
- });
- const {finish,entries}=planWork({...input,tasks:scheduledTasks,shifts:forecastShifts,leave,forecastOnly:true});
- const bookingIssues=new Set(entries.filter(slot=>slot.conflict||
-  (['Fixed','Estimated start','Estimated end'].includes(slot.source)&&
-    dependencyIds(slot.task,tasks).some(id=>finish.has(id)&&(finish.get(id)==null||finish.get(id)>slot.start))))
-  .map(slot=>slot.task.id));
+ const teamPools=new Map();
+ function candidates(task){
+  const account=requestById.get(task.request)?.account;
+  const team=teamByType[task.type];
+  const key=JSON.stringify([account,team]);
+  if(!teamPools.has(key)){
+   const members=team?teamMembers(input.teamGroups,team):Object.keys(input.profiles);
+   teamPools.set(key,members.filter(name=>input.shifts[name]&&input.profiles[name]?.qualifiedAccounts?.includes(account)));
+  }
+  return teamPools.get(key);
+ }
+ const running=new Map(input.timers.map(timer=>[timer.id,timer]));
+ const {finish}=planWork({...input,forecastOnly:true,candidates});
  const grouped=new Map();
  for(const task of leaves){
   if(!grouped.has(task.request))grouped.set(task.request,[]);
@@ -42,22 +41,31 @@ export function requestEstimates(input,files){
   const fileCount=fileCounts.get(request.id)??0;
   const unsizedFiles=Math.max(0,fileCount-new Set(items.map(task=>task.fileId)).size);
   const pending=items.filter(open);
+  const pendingRates=pending.map(task=>{
+   const minutes=estimate(request.account,task.type,task.pages).minutes;
+   if(minutes==null)return null;
+   const timer=running.get(task.id);
+   return Math.max(1,minutes-(task.spent??0)/60-(timer?Math.max(0,now-timer.started)/60000:0));
+  });
+  const remainingMissing=pendingRates.filter(rate=>rate==null).length;
+  const remainingEffort=pending.length&&remainingMissing===pending.length?null:
+   Math.ceil(pendingRates.reduce((total,rate)=>total+(rate??0),0));
   const provisional=pending.some(task=>!task.person);
+  const noTeamCapacity=pending.some(task=>!task.person&&!candidates(task).length);
   const endTimes=pending.map(task=>finish.get(task.id));
   const completedTimes=items.filter(task=>!open(task)).flatMap(task=>{
    const ended=time(task.completedAt??task.sessions?.findLast(session=>session.closedWith==='Completed')?.endedAt);
    return Number.isFinite(ended)?[ended]:[];
   });
   const blocked=endTimes.some(end=>end==null);
-  const conflict=pending.some(task=>bookingIssues.has(task.id));
-  const forecast=pending.length&&!blocked&&!conflict?Math.max(...endTimes):
+  const forecast=pending.length&&!blocked?Math.max(...endTimes):
    !pending.length&&items.length&&completedTimes.length===items.length?Math.max(...completedTimes):null;
   const taskLate=pending.some(task=>time(task.due)<now||finish.get(task.id)>time(task.due));
   const risk=forecast==null?'Unscheduled':forecast>time(request.due)?'At risk':taskLate?'Delayed':'On track';
   const reason=!items.length?'Add tasks to the request to estimate completion.':
-   conflict?'Resolve a booking conflict or schedule its prerequisite first.':
-   blocked?(missing?'Some open tasks need an effort rate or a fixed schedule.':'Some tasks cannot fit into available work hours or have an unscheduled prerequisite.'):
+   blocked?(noTeamCapacity?'Unassigned work needs a team member qualified for this account.':
+    remainingMissing?'Some open tasks need an effort estimate.':'Some remaining work cannot fit into available shifts or has an unscheduled prerequisite.'):
    forecast==null?'Work is complete. Some completion times are unavailable.':'';
-  return [request.id,{effort,missing,known,taskCount:items.length,fileCount,unsizedFiles,forecast,risk,provisional,reason}];
+  return [request.id,{effort,missing,known,remainingEffort,remainingMissing,taskCount:items.length,fileCount,unsizedFiles,forecast,risk,provisional,reason}];
  }));
 }

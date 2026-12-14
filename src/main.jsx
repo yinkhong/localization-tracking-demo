@@ -96,7 +96,7 @@ function App(){
  const showSchedule=['Profile','Planning','Productivity'].includes(view);
  const showForecast=['Overview','Requests','Request','Reporting'].includes(view);
  const estimates=useMemo(()=>showForecast?requestEstimates({
-  requests,tasks,statuses,shifts:{...shiftDefaults,...shifts},leave:timeOff,breakPlans,activeBreaks,timers,
+  requests,tasks,statuses,profiles,teamGroups,shifts:{...shiftDefaults,...shifts},leave:timeOff,breakPlans,activeBreaks,timers,
   now:planningMinute,toInstant,
  },workflowFiles):{},[state,planningMinute,showForecast]);
  const workPlan=useMemo(()=>showSchedule?planWork({
@@ -640,7 +640,7 @@ function App(){
    editor={requestStatusEditor} editLabel="Edit request status labels"
    onChange={status=>commit('Changed request status',(s,timestamp)=>({...s,requests:s.requests.map(r=>r.id===req.id?patchRecord(r,{status},timestamp):r)}))}/>:statusBadge(req.status,requestStatuses)}</div>
   <div><small>Estimated project completion</small><span className="completion-status">{badge(requestEstimate.risk)} {requestEstimate.forecast!=null&&<strong>{date(requestEstimate.forecast)}</strong>}</span>
-   {requestEstimate.reason?<small>{requestEstimate.reason}</small>:requestEstimate.provisional?<small>Provisional · unassigned work uses the owner’s work calendar.</small>:null}
+   {requestEstimate.reason?<small>{requestEstimate.reason}</small>:requestEstimate.provisional?<small>Provisional · unassigned work uses qualified team members’ shifts.</small>:null}
    {requestEstimate.unsizedFiles>0&&<small>{requestEstimate.unsizedFiles} created file(s) have no active or completed tasks.</small>}
   </div>
  </div>}
@@ -696,7 +696,7 @@ function App(){
   }}/>:<strong>{accountLabel(req.account)}</strong>}</div><div><small>Project owner</small>{canManage?<select aria-label="Project owner" value={req.owner||''} onChange={e=>{
  const owner=e.target.value;
  commit('Changed project owner',(s,timestamp)=>({...s,requests:s.requests.map(r=>r.id===req.id?patchRecord(r,{owner},timestamp,'owner'):r)}));
- }}><option value="">Unassigned</option>{people.map(person=><option key={person}>{person}</option>)}</select>:<strong>{req.owner||'Unassigned'}</strong>}</div><div><small>Due</small><strong>{date(req.due)}</strong></div><div><small>{requestEstimate.missing?'Known estimated effort':'Estimated active effort'}</small><strong>{requestEstimate.taskCount?formatMinutes(requestEstimate.effort):'—'}</strong>
+ }}><option value="">Unassigned</option>{people.map(person=><option key={person}>{person}</option>)}</select>:<strong>{req.owner||'Unassigned'}</strong>}</div><div><small>Due</small><strong>{date(req.due)}</strong></div><div><small>{requestEstimate.remainingMissing?'Known remaining effort':'Estimated remaining effort'}</small><strong>{requestEstimate.taskCount?formatMinutes(requestEstimate.remainingEffort):'—'}</strong>
   <small>{requestEstimate.fileCount} created files · {requestEstimate.taskCount} tasks{requestEstimate.missing>0?' · '+requestEstimate.missing+' without estimates':''}</small></div></section>
  <div className="panel-header request-toolbar">
  {tabs(['Files & workflows','Kanban view','Escalations & defects',...(canSeeActivity?['Activity log']:[])],projectTab==='Tasks'?'Files & workflows':projectTab,setProjectTab)}

@@ -3,7 +3,7 @@ const dayMs = 86400000;
 export const dayOffset = (day, offset) => new Date(Date.parse(day+'T00:00:00Z') + offset*dayMs).toISOString().slice(0,10);
 export const dayAt = (timestamp, zone) => new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(timestamp);
 export const defaultShift = zone => ({zone, days:Object.fromEntries([1,2,3,4,5].map(day=>[day,{start:'09:00',end:'17:00'}]))});
-const teamByType = {QC:'QC',Formatting:'DTP',Preflight:'DTP',Audio:'Audio',Braille:'Braille'};
+export const teamByType = {QC:'QC',Formatting:'DTP',Preflight:'DTP',Audio:'Audio',Braille:'Braille'};
 
 export function shiftWindows(day, endDay, shift, timeZones, toInstant, viewerZone, leave=[]) {
  const viewerStart=Date.parse(toInstant(day+'T00:00',viewerZone));

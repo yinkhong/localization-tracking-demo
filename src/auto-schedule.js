@@ -50,7 +50,7 @@ function allocate(windows,duration,earliest,deadline=Infinity,latest=false){
  return {blocks:latest?blocks.reverse():blocks,remaining:duration};
 }
 
-export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,activeBreaks,timers,now,toInstant,forecastOnly=false}){
+export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,activeBreaks,timers,now,toInstant,forecastOnly=false,candidates=()=>[]}){
  const accounts=new Map(requests.map(request=>[request.id,request.account]));
  const phase=new Map(statuses.map(status=>[status.id,status.group]));
  const byId=new Map(tasks.map(task=>[task.id,task]));
@@ -59,7 +59,8 @@ export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,active
   if(task.parentTask)children.set(task.parentTask,[...(children.get(task.parentTask)??[]),task.id]);
  }
  const open=task=>phase.get(task.status)!=='Complete'&&!isCancelled(task,statuses);
- const pending=tasks.filter(task=>open(task)&&!children.has(task.id)&&task.person);
+ const pending=tasks.filter(task=>open(task)&&!children.has(task.id)&&!task.workflowGroup&&(task.person||forecastOnly));
+ const peopleFor=task=>task.person?[task.person]:candidates(task);
  const byMember=new Map();
  const issues=[];
  const entries=[];
@@ -68,8 +69,8 @@ export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,active
  const effort=task=>estimate(accounts.get(task.request),task.type,task.pages).minutes;
  const bookings=new Map();
  for(const task of pending){
+  if(!task.person||forecastOnly)continue;
   const booking=anchoredBooking(task,effort(task));
-  if(booking&&forecastOnly&&booking.end<=now)continue;
   if(booking)bookings.set(task.id,booking);
   else if(Number.isFinite(task.scheduledStart)!==Number.isFinite(task.scheduledEnd)){
    issues.push({task,reason:'An effort estimate is needed to calculate the missing schedule time'});
@@ -78,8 +79,10 @@ export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,active
  }
  const assigned=task=>time(task.assignedAt??task.createdAt)||0;
  for(const task of pending){
-  if(!byMember.has(task.person))byMember.set(task.person,[]);
-  byMember.get(task.person).push(task);
+  for(const person of peopleFor(task)){
+   if(!byMember.has(person))byMember.set(person,[]);
+   if(task.person===person)byMember.get(person).push(task);
+  }
  }
  const available=new Map();
  for(const [person,assignedTasks] of byMember){
@@ -111,7 +114,7 @@ export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,active
   }
   for(const task of assignedTasks){
    const timer=running.get(task.id);
-   if(!timer)continue;
+   if(!timer||forecastOnly)continue;
    const remaining=(effort(task)??0)*minute-(task.spent??0)*1000-Math.max(0,now-timer.started);
    const end=now+Math.max(minute,remaining);
    windows=reserve(windows,now,end);
@@ -131,41 +134,62 @@ export function planWork({tasks,requests,statuses,shifts,leave,breakPlans,active
    prioritize(prereq,deadline);
   }
  }
- for(const task of pending)if(!bookings.has(task.id)&&!finish.has(task.id)&&shifts[task.person])prioritize(task.id,specificDeadline(task,shifts[task.person],toInstant));
- const ordered=pending.filter(task=>!bookings.has(task.id)&&!finish.has(task.id)&&!running.has(task.id)).sort((a,b)=>
+ for(const task of pending){
+  if(bookings.has(task.id)||finish.has(task.id))continue;
+  if(forecastOnly)prioritize(task.id,Number.isFinite(time(task.due))?time(task.due):Infinity);
+  else if(shifts[task.person])prioritize(task.id,specificDeadline(task,shifts[task.person],toInstant));
+ }
+ const plannedStart=task=>Number.isFinite(task.scheduledStart)?task.scheduledStart:Infinity;
+ const ordered=pending.filter(task=>!bookings.has(task.id)&&!finish.has(task.id)&&(forecastOnly||!running.has(task.id))).sort((a,b)=>
+  (forecastOnly?Number(running.has(b.id))-Number(running.has(a.id))||plannedStart(a)-plannedStart(b):0)||
   (importance.get(a.id)??Infinity)-(importance.get(b.id)??Infinity)||assigned(a)-assigned(b)||a.id.localeCompare(b.id,'en',{numeric:true}));
  const visiting=new Set();
  function plan(id,asPrerequisite=false){
   const task=byId.get(id);
   if(!task)return null;
   if(!open(task))return now;
-  if(forecastOnly&&!children.has(task.id)&&!Number.isFinite(effort(task))&&!bookings.has(task.id))return null;
+  if(forecastOnly&&!children.has(task.id)&&!Number.isFinite(effort(task)))return null;
   if(finish.has(id))return finish.get(id);
   if(visiting.has(id))return null;
   visiting.add(id);
   const prerequisiteEnds=(required.get(id)??[]).map(prereq=>plan(prereq,true));
   let result=null;
   if(prerequisiteEnds.every(end=>end!=null)){
-   const earliest=Math.max(now,...prerequisiteEnds);
+   const start=forecastOnly&&!running.has(id)&&Number.isFinite(task.scheduledStart)?task.scheduledStart:now;
+   const earliest=Math.max(now,start,...prerequisiteEnds);
    if(children.has(id))result=earliest;
-   else if(task.person&&available.has(task.person)){
+   else {
     const minutes=effort(task);
+    const timer=forecastOnly?running.get(id):null;
     if(!Number.isFinite(minutes))issues.push({task,reason:'Estimate unavailable'});
     else {
-     const duration=Math.max(minute,Math.round(minutes*minute)-(task.spent??0)*1000);
-     const windows=available.get(task.person);
+     const duration=Math.max(minute,Math.round(minutes*minute)-(task.spent??0)*1000-
+      (timer?Math.max(0,now-timer.started):0));
      const deadline=importance.get(id)??Infinity;
-     let allocation=allocate(windows,duration,earliest,deadline,Number.isFinite(deadline)&&!asPrerequisite&&!prerequisiteOfUrgent.has(id));
-     if(allocation.remaining&&Number.isFinite(deadline))allocation=allocate(windows,duration,earliest);
-     const {blocks,remaining}=allocation;
-     for(const [start,end] of blocks){
-      entries.push({task,operator:task.person,start,end,source:Number.isFinite(deadline)?'Deadline':'FIFO'});
-      available.set(task.person,reserve(available.get(task.person),start,end));
+     let best=null;
+     for(const person of peopleFor(task)){
+      const windows=available.get(person);
+      if(!windows)continue;
+      const latest=Number.isFinite(deadline)&&!asPrerequisite&&!prerequisiteOfUrgent.has(id);
+      let allocation=forecastOnly?allocate(windows,duration,earliest):allocate(windows,duration,earliest,deadline,latest);
+      if(!forecastOnly&&allocation.remaining&&Number.isFinite(deadline))allocation=allocate(windows,duration,earliest);
+      const end=allocation.blocks.at(-1)?.[1]??Infinity;
+      if(!best||allocation.remaining<best.remaining||allocation.remaining===best.remaining&&end<best.end){
+       best={...allocation,end,person};
+      }
      }
-     if(remaining)issues.push({task,reason:'More work than available shift time'});
-     else result=blocks.at(-1)?.[1]??null;
+     if(!best)issues.push({task,reason:'No shift configured'});
+     else if(best.remaining&&forecastOnly)issues.push({task,reason:'More work than available shift time'});
+     else {
+      for(const [start,end] of best.blocks){
+       entries.push({task,operator:best.person,start,end,source:Number.isFinite(deadline)?'Deadline':'FIFO'});
+       available.set(best.person,reserve(available.get(best.person),start,end));
+      }
+      if(best.remaining)issues.push({task,reason:'More work than available shift time'});
+      else result=best.end;
+     }
     }
-   } else if(task.person)issues.push({task,reason:'No shift configured'});
+   }
   } else if(task.person)issues.push({task,reason:'Waiting for a prerequisite to be scheduled'});
   visiting.delete(id);
   finish.set(id,result);
