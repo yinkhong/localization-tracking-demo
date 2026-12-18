@@ -149,11 +149,13 @@ function WidgetEditor({starting,data,account,zone,now,mode,onCancel,onSave}){
 export function WidgetStudio(props){
  return <StudioForProfile key={props.profile+':'+props.role} {...props}/>;
 }
-function StudioForProfile({profile,role,zone='Pacific',now=Date.now(),navigate,defaultExample=false,...dataProps}){
+function StudioForProfile({profile,role,accessLevel,zone='Pacific',now=Date.now(),navigate,defaultExample=false,...dataProps}){
  const key='production-workspace:widget-studio:v1:'+profile;
  const [prefs,setPrefs]=useState(()=>read(key));
  const [example,setExample]=useState(defaultExample);
- const [editing,setEditing]=useState(false);
+ const canEdit=accessLevel==='admin'||accessLevel==='superadmin';
+ const [editingRequested,setEditing]=useState(false);
+ const editing=canEdit&&editingRequested;
  const [draft,setDraft]=useState(null);
  const [details,setDetails]=useState(null);
  const [notice,setNotice]=useState('');
@@ -175,6 +177,7 @@ function StudioForProfile({profile,role,zone='Pacific',now=Date.now(),navigate,d
  const commitSize=(id,span,height)=>save({widgets:sizeWidget(prefs.widgets,id,span,height)});
  const gesture=useWidgetLayoutGestures({editing,gridRef,onMove:commitOrder,onResize:commitSize});
  const saveWidget=item=>{
+  if(!canEdit||!editing)return;
   const placement=addAnchor.current;addAnchor.current=null;
   const widgets=item.id?prefs.widgets.map(w=>w.id===item.id?item:w):
    insertWidget(prefs.widgets,{...item,id:crypto.randomUUID()},placement?.id,placement?.after??true);
@@ -190,7 +193,7 @@ function StudioForProfile({profile,role,zone='Pacific',now=Date.now(),navigate,d
   addAnchor.current={id,after};
   setDraft({item:{...makeWidget('requests'),title:'New widget'}});
  };
- const editLayout=()=>{gesture.cancel();setEditing(s=>!s);};
+ const editLayout=()=>{if(!canEdit)return;gesture.cancel();setEditing(s=>!s);};
  function keyResize(e,w,span,height){
   let nextWidth=span,nextHeight=height;
   if(e.key==='ArrowLeft')nextWidth--;
@@ -217,7 +220,7 @@ function StudioForProfile({profile,role,zone='Pacific',now=Date.now(),navigate,d
  return <section className="ws-studio" aria-label="Widget Studio">
   <header className="ws-heading"><div><span className="ws-eyebrow">Dashboard builder</span><h2>Request metrics</h2><p>Charts and tables are individual widgets. Choose their source, properties and filters.</p></div><div className="ws-actions">
    <button onClick={()=>{setExample(!example);setDetails(null);}} aria-pressed={example}>{example?'Use tracker records':'Load sample data'}</button>
-   <button onClick={editLayout} aria-pressed={editing}>{editing?'Done editing':'Edit layout'}</button>
+   {canEdit&&<button onClick={editLayout} aria-pressed={editing}>{editing?'Done editing':'Edit layout'}</button>}
    {editing&&<button className="primary" onClick={()=>add()}>+ Add widget</button>}
   </div></header>
   {example&&<div className="ws-demo">Fictional examples only. No records from the reference screenshots are included.</div>}
@@ -233,7 +236,7 @@ function StudioForProfile({profile,role,zone='Pacific',now=Date.now(),navigate,d
    return <article className={'ws-widget'+(over?(gesture.moving.after?' ws-drop-after':' ws-drop-before')+(gesture.moving.axis==='y'?' ws-drop-vertical':''):'')+(gesture.moving?.id===w.id?' ws-widget-moving':'')+(height?' ws-widget-sized':'')+(effective?' ws-widget-sizing':'')} key={w.id} aria-label={w.title} data-widget-id={w.id} data-span={span} data-height={height??''} style={{'--ws-span':span,'--ws-tablet-span':span>=4?2:1,...(height?{'--ws-height':height+'px'}:{})}}>
     <header><div className="ws-widget-title">
      {editing&&<button type="button" className="ws-grab" aria-label={'Drag '+w.title} title="Drag to move; arrow keys also work" onPointerDown={e=>gesture.startMove(e,w)} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();position(i,['ArrowLeft','ArrowUp'].includes(e.key)?-1:1);}}}><span aria-hidden="true">⠿</span></button>}
-     <div><h3>{w.title}</h3><small>{DATASETS[w.source].label} · {displays[w.display][1]}{w.filters?.length?' · '+w.filters.length+' filter'+(w.filters.length===1?'':'s'):''}</small></div></div>
+     <div><h3>{w.title}</h3><small>{DATASETS[w.source].label}</small></div></div>
      {editing&&<div className="ws-card-actions">
       <button type="button" aria-label={'Filters for '+w.title} onClick={()=>configure(w,'filters')}>Filters</button>
       <button type="button" aria-label={'Settings for '+w.title} onClick={()=>configure(w)}>Settings</button>
@@ -256,8 +259,8 @@ function StudioForProfile({profile,role,zone='Pacific',now=Date.now(),navigate,d
    </article>;
   })}</div>
   {gesture.moving&&<span className="ws-drag-preview" aria-hidden="true" style={{left:gesture.moving.x,top:gesture.moving.y}}>{gesture.moving.title}</span>}
-  {!prefs.widgets.length&&<p className="ws-empty">{editing?'Add a widget to start a dashboard.':'Enter Edit layout to add your first widget.'}</p>}
-  {draft&&<WidgetEditor starting={draft.item} mode={draft.mode} {...{data,account,zone,now:minute}} onCancel={()=>setDraft(null)} onSave={saveWidget}/>}
+  {!prefs.widgets.length&&<p className="ws-empty">{editing?'Add a widget to start a dashboard.':canEdit?'Enter Edit layout to add your first widget.':'No widgets are available in this view.'}</p>}
+  {canEdit&&editing&&draft&&<WidgetEditor starting={draft.item} mode={draft.mode} {...{data,account,zone,now:minute}} onCancel={()=>setDraft(null)} onSave={saveWidget}/>}
   {details&&<RowsDialog {...details} {...{zone,navigate,example}} close={()=>setDetails(null)}/>}
  </section>;
 }

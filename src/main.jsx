@@ -28,6 +28,7 @@ import {Discussion,DiscussionCount} from './discussion';
 import {NewsFeed} from './news-feed';
 import {acknowledgeNews,newsAccounts,publishNews,sampleNews} from './news-data';
 import './style.css';
+import {SidebarIcon,useSidebarRail} from './sidebar-rail';
 import {RequestWorkspace,TaskDrawer} from './request-workspace';
 import {PersonalDashboard} from './personal-dashboard';
 import {AudioManager} from './audio-manager';
@@ -42,8 +43,8 @@ const groups=[
  ['Production',['Planning','Productivity','Teams']],
  ['Quality & insights',['Dashboards','Reporting','Defects']],
 ];
-const navIcons={'Command center':'list-checks','Batch intake':'file',Overview:'home','My work':'list-checks',Requests:'file','News feed':'megaphone',
- Planning:'calendar-clock',Productivity:'chart-no-axes-gantt',Teams:'users-round',Defects:'warning',Reporting:'bar-chart',Dashboards:'bar-chart'};
+const navIcons={'Command center':'queue','Batch intake':'inbox',Overview:'home','My work':'list-checks',Requests:'file','News feed':'megaphone',
+ Planning:'calendar-clock',Productivity:'chart-no-axes-gantt',Teams:'users-round',Defects:'warning',Reporting:'bar-chart',Dashboards:'panels'};
 
 const palette={'Delayed':'amber','In progress':'blue','Under review':'blue','Ready':'green','On track':'green','Complete':'green','Trained':'green','Fits':'green','At risk':'red','Major':'red','Waiting':'amber','Paused':'amber','Does not fit':'amber','Open':'amber','Unscheduled':'gray','Closed':'green','Historical':'blue','Page-based':'green'};
 const badge = name => <span className={'badge '+(palette[name]||'gray')}><i/>{name}</span>;
@@ -71,6 +72,7 @@ function App(){
  const mobileNavigation=useRef(null);
  const mobileNavigationClose=useRef(null);
  const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
+ const {pinned,mode:sidebarMode,toggle:toggleSidebar,events:sidebarEvents}=useSidebarRail();
  useEffect(()=>{
   const desktop=window.matchMedia('(width > 650px)');
   function closeOnDesktop(event){
@@ -668,7 +670,7 @@ function App(){
  }
  if((!relatedRequest&&view!=='Overview')||view==='Defect')trail.push([view,view,record]);
  const brand=<div className="brand"><span className="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 6h14M5 12h9M5 18h5"/><circle cx="18" cy="17" r="2.5"/></svg></span>
-  <span>Production<small>Localization tracker</small></span></div>;
+  <span className="sidebar-brand-label">Production<small>Localization tracker</small></span></div>;
  const navigation=<>
  <nav className="workspace-nav" aria-label="Main navigation">{groups.map(([label,items])=>{
   const visible=items.filter(canNavigate);
@@ -677,17 +679,25 @@ function App(){
    <p className="workspace-nav-label">{label}</p>
    {visible.map(name=>{
     const active=view===name||view==='Request'&&name==='Requests'||view==='Task'&&name===(role==='Operator'?'My work':'Requests')||view==='Defect'&&name==='Defects';
-    return <button key={name} className={active?'current':undefined} aria-current={active?'page':undefined} onClick={()=>navigate(name)}>
-     <Icon name={navIcons[name]}/>{name}
+    return <button key={name} className={active?'current':undefined} aria-label={name} title={sidebarMode==='rail'?name:undefined} aria-current={active?'page':undefined} onClick={()=>navigate(name)}>
+     <SidebarIcon name={navIcons[name]}/><span className="sidebar-nav-text">{name}</span>
     </button>;
    })}
   </div>;
  })}</nav>
- <div className="sidebar-bottom">{role==='Manager'&&<button className="sidebar-link" aria-current={view==='Admin'?'page':undefined} onClick={()=>navigate('Admin')}>Admin console</button>}
- <button className="account" aria-current={view==='Profile'?'page':undefined} onClick={()=>navigate('Profile')} aria-label={'Open '+profile+'’s profile'}><span className="avatar">{profile[0]}</span><span><strong>{profile}</strong><small>{role} · Demo</small></span></button></div>
+ <div className="sidebar-bottom">{role==='Manager'&&<button className="sidebar-link" aria-label="Admin console" title={sidebarMode==='rail'?'Admin console':undefined} aria-current={view==='Admin'?'page':undefined} onClick={()=>navigate('Admin')}><SidebarIcon name="admin"/><span className="sidebar-nav-text">Admin console</span></button>}
+ <button className="account" aria-current={view==='Profile'?'page':undefined} onClick={()=>navigate('Profile')} aria-label={'Open '+profile+'’s profile'} title={sidebarMode==='rail'?'Open '+profile+'’s profile':undefined}><span className="avatar" aria-hidden="true">{profile[0]}</span><span className="sidebar-account-label"><strong>{profile}</strong><small>{role} · Demo</small></span></button></div>
  </>;
  return <div className="app">
- <aside className="sidebar">{brand}{navigation}</aside>
+ <aside className="sidebar sidebar-desktop" data-mode={sidebarMode} aria-label="Workspace sidebar" {...sidebarEvents}>
+  {brand}
+  <button type="button" className="sidebar-pin" aria-label={pinned?'Collapse sidebar':'Pin sidebar open'}
+   title={pinned?'Collapse sidebar':'Pin sidebar open'} onClick={toggleSidebar}>
+   <Icon name={pinned?'chevron-left':'chevron-right'} size={18}/>
+   <span className="sidebar-nav-text">{pinned?'Collapse sidebar':'Pin sidebar open'}</span>
+  </button>
+  {navigation}
+ </aside>
  <div className="mobile-navigation-bar">
   {brand}
   <button type="button" className="mobile-navigation-toggle" aria-controls="mobile-navigation"
@@ -785,7 +795,7 @@ function App(){
    <button type="button" aria-pressed={dashboardPane==='studio'} onClick={()=>setDashboardPane('studio')}>Widget Studio</button>
    <button type="button" aria-pressed={dashboardPane==='audio'} onClick={()=>setDashboardPane('audio')}>Audio Manager</button>
   </div>}
-  {canManage&&dashboardPane==='studio'?<WidgetStudio {...{profile,role,requests,tasks,defects,taskTypes,statuses,requestStatuses,teamGroups,zone,estimates,navigate,now}} files={workflowFiles} blockedTask={blockedTask}/>:
+  {canManage&&dashboardPane==='studio'?<WidgetStudio {...{profile,role,requests,tasks,defects,taskTypes,statuses,requestStatuses,teamGroups,zone,estimates,navigate,now}} files={workflowFiles} blockedTask={blockedTask} accessLevel={profiles[profile].accessLevel}/>:
    canManage&&dashboardPane==='audio'?<AudioManager {...{profile,role,requests,tasks,defects,taskTypes,statuses,teamGroups,zone,typeLabel,accountLabel,navigate,now}} isBlocked={blockedTask}/>:
     <PersonalDashboard key={profile} {...{profile,role,requests,tasks,taskTypes,teamGroups,zone,people,typeLabel,accountLabel,navigate,estimates}} taskStatuses={statuses}/>}
  </>}

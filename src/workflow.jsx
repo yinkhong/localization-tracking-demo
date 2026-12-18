@@ -8,7 +8,7 @@ import {zoneCode} from './time-zone';
 import {estimate, formatMinutes} from './data';
 
 export const demoProfiles = {
- Alex:{role:'Manager',zone:'Pacific',qualifiedAccounts:[]},
+ Alex:{role:'Manager',accessLevel:'admin',zone:'Pacific',qualifiedAccounts:[]},
  Jordan:{role:'Team lead',zone:'Eastern',qualifiedAccounts:['Account A','Account C']},
  Morgan:{role:'PM',zone:'London',qualifiedAccounts:['Account B']},
  Taylor:{role:'Operator',zone:'India',qualifiedAccounts:['Account A']},

@@ -1,0 +1,64 @@
+/* Shared navigation markup: only the desktop instance uses rail/peek states. */
+.sidebar .sidebar-link {
+ display:flex; align-items:center; gap:9px;
+}
+.sidebar nav.workspace-nav button .sidebar-nav-text {
+ width:auto; color:inherit; text-align:inherit;
+}
+
+@media (width > 650px) {
+ .app:has(> .sidebar-desktop) {
+  --sidebar-rail:60px;
+  --sidebar-open:218px;
+  grid-template-columns:var(--sidebar-rail) minmax(0,1fr);
+ }
+ .app:has(> .sidebar-desktop[data-mode="pinned"]) {
+  grid-template-columns:var(--sidebar-open) minmax(0,1fr);
+ }
+ .app > .sidebar-desktop {
+  width:var(--sidebar-open);
+  height:100vh;
+  height:100dvh;
+  align-self:start;
+  z-index:25;
+  padding:14px 8px 10px;
+  overflow-x:hidden;
+  scrollbar-width:thin;
+  overscroll-behavior:contain;
+ }
+ .app > .sidebar-desktop[data-mode="rail"] { width:var(--sidebar-rail); }
+ .app > .sidebar-desktop[data-mode="peek"] { box-shadow:8px 0 22px #17282225; }
+ .sidebar-desktop .brand {
+  min-height:40px; margin:0 4px 8px;
+  white-space:nowrap;
+ }
+ .sidebar-desktop .logo { flex:none; }
+ .sidebar-desktop .sidebar-pin {
+  display:flex; align-items:center; gap:9px;
+  flex-shrink:0; width:100%; min-height:36px; margin-bottom:12px;
+  padding:6px 11px; text-align:left; color:var(--nav);
+ }
+ .sidebar-desktop .sidebar-nav-text,
+ .sidebar-desktop .sidebar-brand-label,
+ .sidebar-desktop .sidebar-account-label {
+  min-width:0; white-space:nowrap;
+ }
+ .sidebar-desktop nav.workspace-nav { gap:12px; }
+ .sidebar-desktop nav.workspace-nav button {
+  width:100%; min-width:0; min-height:34px; padding-inline:12px;
+ }
+ .sidebar-desktop .workspace-nav-label { white-space:nowrap; }
+ .sidebar-desktop .sidebar-bottom { min-width:0; padding-top:10px; }
+ .sidebar-desktop .sidebar-link { min-height:34px; padding-inline:12px; }
+ .sidebar-desktop .account { padding-inline:5px; overflow:hidden; }
+ .sidebar-desktop .account .avatar { flex:none; }
+ .sidebar-desktop[data-mode="rail"] :is(.sidebar-brand-label,.sidebar-nav-text,.sidebar-account-label,.workspace-nav-label) {
+  visibility:hidden;
+ }
+ .sidebar-desktop[data-mode="rail"] :is(.brand,.workspace-nav-group,.sidebar-pin) { overflow:hidden; }
+ .sidebar-desktop[data-mode="rail"] .workspace-nav-group { position:relative; }
+ .sidebar-desktop[data-mode="rail"] .workspace-nav-group::before {
+  content:""; position:absolute; inset:7px 4px auto; border-top:1px solid var(--line);
+  pointer-events:none;
+ }
+}
