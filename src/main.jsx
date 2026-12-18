@@ -31,6 +31,7 @@ import './style.css';
 import {RequestWorkspace,TaskDrawer} from './request-workspace';
 import {PersonalDashboard} from './personal-dashboard';
 import {AudioManager} from './audio-manager';
+import {WidgetStudio} from './widget-studio';
 import {PMCommand} from './pm-command';
 import {ManifestIntake} from './manifest-intake';
 import {planManifest,applyManifest} from './manifest-intake-model';
@@ -781,9 +782,11 @@ function App(){
  {view==='Dashboards'&&<>
   {canManage&&<div className="am-entry-tabs" aria-label="Dashboard views">
    <button type="button" aria-pressed={dashboardPane==='personal'} onClick={()=>setDashboardPane('personal')}>Personal dashboards</button>
+   <button type="button" aria-pressed={dashboardPane==='studio'} onClick={()=>setDashboardPane('studio')}>Widget Studio</button>
    <button type="button" aria-pressed={dashboardPane==='audio'} onClick={()=>setDashboardPane('audio')}>Audio Manager</button>
   </div>}
-  {canManage&&dashboardPane==='audio'?<AudioManager {...{profile,role,requests,tasks,defects,taskTypes,statuses,teamGroups,zone,typeLabel,accountLabel,navigate,now}} isBlocked={blockedTask}/>:
+  {canManage&&dashboardPane==='studio'?<WidgetStudio {...{profile,role,requests,tasks,defects,taskTypes,statuses,requestStatuses,teamGroups,zone,estimates,navigate,now}} files={workflowFiles} blockedTask={blockedTask}/>:
+   canManage&&dashboardPane==='audio'?<AudioManager {...{profile,role,requests,tasks,defects,taskTypes,statuses,teamGroups,zone,typeLabel,accountLabel,navigate,now}} isBlocked={blockedTask}/>:
     <PersonalDashboard key={profile} {...{profile,role,requests,tasks,taskTypes,teamGroups,zone,people,typeLabel,accountLabel,navigate,estimates}} taskStatuses={statuses}/>}
  </>}
  {view==='Reporting'&&canManage&&<Reporting {...{discussionCount}} taskStatuses={statuses} requests={requests.map(request=>({...request,initialMinutes:estimates[request.id]?.missing?null:estimates[request.id]?.effort}))} {...{tasks,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups,accountLabel}}/>}

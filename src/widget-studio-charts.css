@@ -1,0 +1,50 @@
+.ws-viz-figure{margin:0;min-width:0;color:#26314d}
+.ws-viz-empty{padding:1.2rem .7rem;text-align:center;background:#f8f9fc;border:1px dashed #e1e5ef;border-radius:9px;color:#56627c;font-size:.82rem}
+.ws-viz-number{display:grid;gap:4px;justify-items:start;padding:.5rem 0 .8rem;min-width:0}
+.ws-viz-number strong{font-size:clamp(1.6rem,4vw,2.5rem);line-height:1.12;font-weight:760;letter-spacing:-.05em;overflow-wrap:anywhere;color:#25234f}
+.ws-viz-number small,.ws-viz-footer small,.ws-viz-reference-note{font-size:.75rem;color:#65708a}
+.ws-viz-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:6px 0 2px}
+.ws-viz-footer button{font-size:.74rem;padding:.34rem .58rem}
+.ws-viz-table-shell{min-width:0;max-width:100%;overflow:auto}
+.ws-viz-table{border-collapse:collapse;width:100%;font-size:.79rem;color:#293653;text-align:left}
+.ws-viz-table th,.ws-viz-table td{padding:.55rem .58rem;text-align:left;vertical-align:top;border-bottom:1px solid #eef0f5;min-width:68px;overflow-wrap:anywhere}
+.ws-viz-table thead th{background:#f8f9fc;color:#566079;white-space:normal;font-weight:690}
+.ws-viz-table tbody th{font-weight:620}
+.ws-viz-record{max-width:100%;background:transparent;border:0;padding:0;color:#514393;font-size:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#cec5ed;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.ws-viz-record:hover{text-decoration-color:currentColor;color:#392a75}
+.ws-viz-detail{font-size:.77rem;margin:.6rem 0 .1rem;color:#56617c}
+.ws-viz-detail summary{cursor:pointer;width:fit-content;text-underline-offset:3px;text-decoration:underline;text-decoration-color:#cfd4e5}
+.ws-viz-detail .ws-viz-table-shell{margin-top:.4rem;max-height:230px}
+.ws-chart-legend,.ws-viz-donut-list{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;margin:0;padding:0;list-style:none;color:#505c74;font-size:.74rem}
+.ws-chart-legend{padding:.28rem 0 .15rem;justify-content:center}
+.ws-chart-legend li{display:flex;align-items:center;gap:5px;overflow-wrap:anywhere}
+.ws-chart-key{width:.62rem;height:.62rem;border-radius:2px;display:inline-block;flex:none}
+.ws-viz-donut{display:grid;grid-template-columns:minmax(100px,1fr) minmax(100px,.92fr);align-items:center;gap:8px}
+.ws-viz-donut svg{width:100%;max-width:230px;min-width:0;justify-self:center}
+.ws-viz-ring-label{font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center;height:100%;font-size:7px;color:#647089;line-height:1.12}
+.ws-viz-ring-label strong{font-size:14px;color:#232149;letter-spacing:-.045em;overflow-wrap:anywhere}
+.ws-viz-donut-list{display:grid;gap:2px;align-self:center;max-height:212px;overflow:auto;margin:0;min-width:0}
+.ws-viz-donut-item{width:100%;display:grid;grid-template-columns:.65rem minmax(0,1fr) max-content;gap:5px;align-items:start;text-align:left;font-size:.76rem;border:0;padding:.29rem .2rem;color:inherit;background:transparent;white-space:normal;border-radius:5px}
+.ws-viz-donut-item .ws-chart-key{margin-top:.14rem}
+button.ws-viz-donut-item:hover{background:#f5f4fc}
+.ws-viz-donut-name{overflow-wrap:anywhere}
+.ws-hbars{display:grid;gap:.26rem;margin:.3rem 0}
+.ws-hbar-row{display:grid;grid-template-columns:minmax(65px,1fr) minmax(54px,1.65fr) minmax(28px,max-content);gap:.38rem;align-items:center;padding:.18rem 0;font-size:.77rem}
+.ws-hbar-title{overflow-wrap:anywhere}
+.ws-hbar-track{position:relative;height:.72rem;border-radius:4px;background:#f2f4f9;overflow:hidden}
+.ws-hbar-chip,.ws-hbar-zero,.ws-hbar-reference{position:absolute;top:0;bottom:0;display:block}
+.ws-hbar-zero{background:#91a0b8;width:1px;z-index:1}
+.ws-hbar-reference{border-left:2px dotted #415072;z-index:2}
+.ws-cartesian-wrap{overflow-x:auto;max-width:100%;min-width:0;scrollbar-width:thin}
+.ws-cartesian{display:block;min-width:100%;height:220px;overflow:visible}
+.ws-chart-grid{stroke:#e8edf6;stroke-width:1}
+.ws-chart-zero{stroke:#9ca9bf;stroke-width:1.2}
+.ws-chart-reference{stroke:#415072;stroke-width:1.4;stroke-dasharray:5 4}
+.ws-chart-axis{fill:#415170;font-size:11px;user-select:none}
+.ws-svg-group{cursor:pointer;outline:none}
+.ws-svg-interactive{fill:transparent}
+.ws-svg-group:hover .ws-svg-interactive{fill:#7785cf17}
+.ws-svg-group:focus-visible .ws-svg-interactive{stroke:#6250b0;stroke-width:1.5;fill:#7785cf17}
+.ws-viz-reference-note{display:block;padding:2px 0}
+@media(max-width:520px){.ws-viz-table th,.ws-viz-table td{padding:.44rem .48rem}.ws-viz-donut-list{max-height:175px}}
+@media(max-width:340px){.ws-viz-donut{grid-template-columns:1fr}.ws-viz-donut svg{max-width:145px}}
