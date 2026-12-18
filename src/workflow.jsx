@@ -44,12 +44,12 @@ export function bootstrapWorkflow(state) {
 const trackedFields = {
  requests:['title','account','owner','status','risk','due','forecast','files','types','initialMinutes'],
  workflowFiles:['name','archivedAt'],
- tasks:['file','fileId','type','person','pages','status','due','scheduledStart','scheduledEnd','dependsOn','parentTask','spent','sessions'],
+ tasks:['file','fileId','type','stage','person','pages','status','due','scheduledStart','scheduledEnd','dependsOn','parentTask','spent','sessions'],
  defects:['title','severity','status','request','task','relatedTasks','description','filePath','steps','rootCause','corrective','preventive','attachments','assignedTo','reviewedBy','operator','team','taskAttributions','account','acknowledgments'],
 };
 const recordNames = {requests:'Request',workflowFiles:'File',tasks:'Task',defects:'Defect'};
 const fieldNames = {
- title:'Title',account:'Account',owner:'Project owner',person:'Assignee',type:'Task type',pages:'Pages',
+ title:'Title',account:'Account',owner:'Project owner',person:'Assignee',type:'Task type',stage:'Audio stage',pages:'Pages',
  status:'Status',risk:'Delivery risk',due:'Due',forecast:'Forecast',files:'Planned files',types:'Task types',
  initialMinutes:'Estimated effort (min)',name:'File name',file:'Workflow file name',fileId:'Workflow file ID',scheduledStart:'Scheduled start',
  scheduledEnd:'Scheduled end',dependsOn:'Predecessor',parentTask:'Parent task',spent:'Recorded work (sec)',sessions:'Work sessions',

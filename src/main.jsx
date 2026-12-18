@@ -30,6 +30,7 @@ import {acknowledgeNews,newsAccounts,publishNews,sampleNews} from './news-data';
 import './style.css';
 import {RequestWorkspace,TaskDrawer} from './request-workspace';
 import {PersonalDashboard} from './personal-dashboard';
+import {AudioManager} from './audio-manager';
 import {PMCommand} from './pm-command';
 import {ManifestIntake} from './manifest-intake';
 import {planManifest,applyManifest} from './manifest-intake-model';
@@ -48,6 +49,8 @@ const badge = name => <span className={'badge '+(palette[name]||'gray')}><i/>{na
 const clock = n => [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');
 const defaultAccounts=['Account A','Account B','Account C'].map(id=>({id,label:id}));
 const canEditRequest=role=>['PM','Manager'].includes(role);
+const audioStages=['Preprocessing','Tracklisting','Generation','Listening QC','Packaging'];
+const isAudioOperation=task=>task?.type==='Audio'||task?.team==='Audio';
 const dataKey='localization-workspace-review-v1';
 const homeFor=role=>role==='Operator'?'My work':canEditRequest(role)?'Command center':'Overview';
 function load(){
@@ -60,6 +63,7 @@ function load(){
 function App(){
  const [state,setState]=useState(load),[view,setView]=useState(()=>homeFor(state.profiles[state.profile].role)),[record,setRecord]=useState(''),[dialog,setDialog]=useState(null),[notice,setNotice]=useState(''),[workflowError,setWorkflowError]=useState(''),[now,setNow]=useState(Date.now()),[mode,setMode]=useState('Table'),[projectTab,setProjectTab]=useState('Tasks'),[fileFocus,setFileFocus]=useState(null);
  const [drawerId,setDrawerId]=useState(null),[queue,setQueue]=useState('Open');
+ const [dashboardPane,setDashboardPane]=useState('personal');
  const [intakeBatchFilter,setIntakeBatchFilter]=useState(''),[requestFilePage,setRequestFilePage]=useState(0);
  const labOriginal=useRef(null),drawerAnchor=useRef(null);
  const [drawerQueue,setDrawerQueue]=useState([]);
@@ -470,6 +474,7 @@ function App(){
    if(!task||!editable(task))return s;
    if(fields.type&&!(s.taskTypes??defaultTaskTypes).some(type=>type.id===fields.type))return s;
    if(!canManage&&Object.keys(fields).some(key=>!['pages','status'].includes(key)))return s;
+   if(Object.hasOwn(fields,'stage')&&(!isAudioOperation(task)||fields.stage&&!audioStages.includes(fields.stage)))return s;
    if(Object.values(s.activeTimers).some(timer=>timer.id===id)&&
       ['person','type','status'].some(key=>Object.hasOwn(fields,key)))return s;
    if(parentTaskIds(s.tasks).has(id)&&['person','status'].some(key=>Object.hasOwn(fields,key)))return s;
@@ -773,7 +778,14 @@ function App(){
   [1.2,.9,.7,.6].map((value,index)=>[index+1,value]))}>Export CSV</button></div><div className="bars" aria-label="Example quality trend: 1.2, 0.9, 0.7, 0.6"><div className="chart-grid"/>{[1.2,.9,.7,.6].map((v,i)=><div className="bar-column" key={i}><div style={{height:(v/1.2)*86+'%'}} className="chart-bar"><span>{v.toFixed(1)}</span></div><small>Week {i+1}</small></div>)}</div></section></>}
 
  {view==='Productivity'&&role==='Manager'&&<Productivity workPlan={workPlan} tasks={allTasks} shifts={{...shiftDefaults,...shifts}} {...{timers,statuses,now,teamGroups,profiles,zone,toInstant,navigate,typeLabel,archivedFiles,timeOff,breakPlans,breakLogs,activeBreaks}}/>}
- {view==='Dashboards'&&<PersonalDashboard key={profile} {...{profile,role,requests,tasks,taskTypes,teamGroups,zone,people,typeLabel,accountLabel,navigate,estimates}} taskStatuses={statuses}/> }
+ {view==='Dashboards'&&<>
+  {canManage&&<div className="am-entry-tabs" aria-label="Dashboard views">
+   <button type="button" aria-pressed={dashboardPane==='personal'} onClick={()=>setDashboardPane('personal')}>Personal dashboards</button>
+   <button type="button" aria-pressed={dashboardPane==='audio'} onClick={()=>setDashboardPane('audio')}>Audio Manager</button>
+  </div>}
+  {canManage&&dashboardPane==='audio'?<AudioManager {...{profile,role,requests,tasks,defects,taskTypes,statuses,teamGroups,zone,typeLabel,accountLabel,navigate,now}} isBlocked={blockedTask}/>:
+    <PersonalDashboard key={profile} {...{profile,role,requests,tasks,taskTypes,teamGroups,zone,people,typeLabel,accountLabel,navigate,estimates}} taskStatuses={statuses}/>}
+ </>}
  {view==='Reporting'&&canManage&&<Reporting {...{discussionCount}} taskStatuses={statuses} requests={requests.map(request=>({...request,initialMinutes:estimates[request.id]?.missing?null:estimates[request.id]?.effort}))} {...{tasks,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups,accountLabel}}/>}
  {(view==='Reporting'&&canManage||view==='Overview'&&role==='Manager')&&<DefectPerformance records={defects} profiles={profiles} groups={teamGroups} {...{accountLabel,zone}}/>}
  {view==='Batch intake'&&canEditRequest(role)&&!state.labData&&<ManifestIntake key={profile} requests={requests.filter(r=>!r.archivedAt&&statusGroup(requestStatuses,r.status)!=='Complete')} {...{batches,previewManifest,commitManifest}} onOpenRequest={id=>navigate('Request',id)}/>}
@@ -892,6 +904,7 @@ function App(){
   disabled={isRunning(task.id)} save={fields=>changeTask(task.id,fields)}/>:<strong>{task.person||'Unassigned'}</strong>}</div><div><small>Due</small>{canManage?<InlineDue task={task} zone={zone} showError={setWorkflowError} localValue={localValue} toInstant={toInstant} save={fields=>changeTask(task.id,fields)}/>:<strong>{date(task.due)}</strong>}</div>
  {canManage&&<div><small>Task type</small>{task.parentTask?<strong>{typeLabel(task.type)}</strong>:<TaskTypePicker value={task.type} taskTypes={taskTypes} editor={taskTypeEditor} disabled={isRunning(task.id)} onChange={type=>changeTask(task.id,{type})}/>}</div>}
  {!taskIsParent&&editable(task)&&<div><small>Status</small><TaskStatus task={task} statuses={statuses} locked={isRunning(task.id)} blocked={taskBlocked(task)} editor={taskStatusEditor} save={fields=>changeTask(task.id,fields)}/></div>}
+ {isAudioOperation(task)&&!taskIsParent&&<div><small>Audio stage</small>{canManage?<select aria-label="Audio task stage" value={task.stage||''} onChange={e=>changeTask(task.id,{stage:e.target.value||null})}><option value="">Not specified</option>{audioStages.map(stage=><option key={stage}>{stage}</option>)}</select>:<strong>{task.stage||'Not specified'}</strong>}</div>}
  {taskIsParent&&<div><small>Progress</small><strong>{tasks.filter(t=>t.parentTask===task.id&&phase(t.status)==='Complete').length} of {tasks.filter(t=>t.parentTask===task.id).length} subtasks complete</strong></div>}<div><small>Recorded effort</small><strong>{recordedEffort(task)}</strong></div></div>
  <TaskFields key={task.id+':'+task.pages} task={task} account={requestOf(task.request)?.account} editable={editable(task)} save={pages=>{changeTask(task.id,{pages});setNotice('Page count saved');}}/>
  {canManage&&<ScheduleFields key={task.id} task={task} zone={zone} save={fields=>{
@@ -972,6 +985,7 @@ function App(){
     <div><small>Assignee</small>{canManage&&!parents.has(drawerTask.id)&&!drawerTask.workflowGroup?<label><select aria-label="Drawer assignee" disabled={isRunning(drawerTask.id)} value={drawerTask.person||''} onChange={e=>changeTask(drawerTask.id,{person:e.target.value||null})}><option value="">Unassigned</option>{people.map(name=><option key={name}>{name}</option>)}</select></label>:<strong>{drawerTask.person||'Unassigned'}</strong>}</div>
     <div><small>Due</small>{canManage?<InlineDue task={drawerTask} zone={zone} showError={setWorkflowError} localValue={localValue} toInstant={toInstant} save={fields=>changeTask(drawerTask.id,fields)}/>:<strong>{date(drawerTask.due)}</strong>}</div>
     <div><small>Work logged</small><strong>{recordedEffort(drawerTask)}</strong></div>
+    {isAudioOperation(drawerTask)&&!parents.has(drawerTask.id)&&<div><small>Audio stage</small>{canManage?<select aria-label="Audio task stage" value={drawerTask.stage||''} onChange={e=>changeTask(drawerTask.id,{stage:e.target.value||null})}><option value="">Not specified</option>{audioStages.map(stage=><option key={stage}>{stage}</option>)}</select>:<strong>{drawerTask.stage||'Not specified'}</strong>}</div>}
     {editable(drawerTask)&&!drawerTask.workflowGroup&&!parents.has(drawerTask.id)&&<div><small>Status</small><TaskStatus task={drawerTask} statuses={statuses} locked={isRunning(drawerTask.id)} blocked={taskBlocked(drawerTask)} save={fields=>changeTask(drawerTask.id,fields)}/></div>}
    </div>
    {workflowError&&<p className="note" role="alert">{workflowError}</p>}
