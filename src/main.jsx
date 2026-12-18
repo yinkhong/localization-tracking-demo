@@ -28,21 +28,28 @@ import {Discussion,DiscussionCount} from './discussion';
 import {NewsFeed} from './news-feed';
 import {acknowledgeNews,newsAccounts,publishNews,sampleNews} from './news-data';
 import './style.css';
+import {RequestWorkspace,TaskDrawer} from './request-workspace';
+import {PersonalDashboard} from './personal-dashboard';
+import {PMCommand} from './pm-command';
+import {ManifestIntake} from './manifest-intake';
+import {planManifest,applyManifest} from './manifest-intake-model';
+import {buildPMRows,planPMBulk,makeQueueLab} from './pm-command-model';
 
 const groups=[
- ['Workspace',['Overview','My work','Requests','News feed']],
+ ['Workspace',['Command center','Batch intake','Overview','My work','Requests','News feed']],
  ['Production',['Planning','Productivity','Teams']],
- ['Quality & insights',['Defects','Reporting']],
+ ['Quality & insights',['Dashboards','Reporting','Defects']],
 ];
-const navIcons={Overview:'home','My work':'list-checks',Requests:'file','News feed':'megaphone',
- Planning:'calendar-clock',Productivity:'chart-no-axes-gantt',Teams:'users-round',Defects:'warning',Reporting:'bar-chart'};
+const navIcons={'Command center':'list-checks','Batch intake':'file',Overview:'home','My work':'list-checks',Requests:'file','News feed':'megaphone',
+ Planning:'calendar-clock',Productivity:'chart-no-axes-gantt',Teams:'users-round',Defects:'warning',Reporting:'bar-chart',Dashboards:'bar-chart'};
 
 const palette={'Delayed':'amber','In progress':'blue','Under review':'blue','Ready':'green','On track':'green','Complete':'green','Trained':'green','Fits':'green','At risk':'red','Major':'red','Waiting':'amber','Paused':'amber','Does not fit':'amber','Open':'amber','Unscheduled':'gray','Closed':'green','Historical':'blue','Page-based':'green'};
 const badge = name => <span className={'badge '+(palette[name]||'gray')}><i/>{name}</span>;
 const clock = n => [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');
 const defaultAccounts=['Account A','Account B','Account C'].map(id=>({id,label:id}));
 const canEditRequest=role=>['PM','Manager'].includes(role);
-const dataKey='localization-workspace-v1';
+const dataKey='localization-workspace-review-v1';
+const homeFor=role=>role==='Operator'?'My work':canEditRequest(role)?'Command center':'Overview';
 function load(){
  try{
   const value=JSON.parse(localStorage.getItem(dataKey));
@@ -51,7 +58,11 @@ function load(){
  return bootstrapDefects(bootstrapStatuses(bootstrapWorkflow(bootstrapTimeline({requests:demoRequests,tasks:demoTasks,defects:demoDefects,teamGroups:defaultTeamGroups,zone:'Pacific',active:null},true))));
 }
 function App(){
- const [state,setState]=useState(load),[view,setView]=useState(()=>state.profiles[state.profile].role==='Operator'?'My work':'Overview'),[record,setRecord]=useState(''),[dialog,setDialog]=useState(null),[notice,setNotice]=useState(''),[workflowError,setWorkflowError]=useState(''),[now,setNow]=useState(Date.now()),[mode,setMode]=useState('Table'),[projectTab,setProjectTab]=useState('Tasks'),[fileFocus,setFileFocus]=useState(null);
+ const [state,setState]=useState(load),[view,setView]=useState(()=>homeFor(state.profiles[state.profile].role)),[record,setRecord]=useState(''),[dialog,setDialog]=useState(null),[notice,setNotice]=useState(''),[workflowError,setWorkflowError]=useState(''),[now,setNow]=useState(Date.now()),[mode,setMode]=useState('Table'),[projectTab,setProjectTab]=useState('Tasks'),[fileFocus,setFileFocus]=useState(null);
+ const [drawerId,setDrawerId]=useState(null),[queue,setQueue]=useState('Open');
+ const [intakeBatchFilter,setIntakeBatchFilter]=useState(''),[requestFilePage,setRequestFilePage]=useState(0);
+ const labOriginal=useRef(null),drawerAnchor=useRef(null);
+ const [drawerQueue,setDrawerQueue]=useState([]);
  const mobileNavigation=useRef(null);
  const mobileNavigationClose=useRef(null);
  const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
@@ -94,20 +105,22 @@ function App(){
  const people = Object.keys(profiles);
  const planningMinute=Math.floor(now/60000)*60000;
  const showSchedule=['Profile','Planning','Productivity'].includes(view);
- const showForecast=['Overview','Requests','Request','Reporting'].includes(view);
- const estimates=useMemo(()=>showForecast?requestEstimates({
-  requests,tasks,statuses,profiles,teamGroups,shifts:{...shiftDefaults,...shifts},leave:timeOff,breakPlans,activeBreaks,timers,
+ const showForecast=['Command center','Overview','Requests','Request','Reporting','Dashboards'].includes(view);
+ const estimates=useMemo(()=>showForecast?(state.labData?Object.fromEntries(requests.map(r=>[r.id,r.labForecast])):requestEstimates({
+  requests,tasks,statuses,profiles,teamGroups,intakeBatches:state.intakeBatches,shifts:{...shiftDefaults,...shifts},leave:timeOff,breakPlans,activeBreaks,timers,
   now:planningMinute,toInstant,
- },workflowFiles):{},[state,planningMinute,showForecast]);
+ },workflowFiles)):{},[state,planningMinute,showForecast]);
  const workPlan=useMemo(()=>showSchedule?planWork({
   tasks,requests,statuses,shifts:{...shiftDefaults,...shifts},leave:timeOff,breakPlans,activeBreaks,timers,
   now:planningMinute,toInstant,
  }):null,[state,planningMinute,showSchedule]);
 
+ const batches=state.intakeBatches??[];
+ const pmRows=useMemo(()=>view==='Command center'?buildPMRows({requests,tasks,files:workflowFiles,statuses,requestStatuses,estimates,profile,zone,now:planningMinute,accountLabel:id=>accounts.find(a=>a.id===id)?.label??id,typeLabel:id=>taskTypes.find(t=>t.id===id)?.label??id}):[],[state,view,estimates,planningMinute]);
  const shiftEditors=role==='Manager'?people:role==='Team lead'?
   [...new Set(teamGroups.filter(group=>group.lead===profile).flatMap(group=>group.kind==='team'?teamMembers(teamGroups,group.team):group.members))]:[];
  const accountLabel=id=>accounts.find(account=>account.id===id)?.label??id;
- useEffect(()=>{try{localStorage.setItem(dataKey,JSON.stringify(state));}catch{setNotice('Browser storage is full. These changes are available for this session.');}},[state]);
+ useEffect(()=>{if(state.labData)return;try{localStorage.setItem(dataKey,JSON.stringify(state));}catch{setNotice('Browser storage is full. These changes are available for this session.');}},[state]);
  useEffect(()=>{
   if(!showSchedule&&!showForecast&&view!=='My work'&&!Object.keys(activeTimers).length&&!anyBreak)return;
   setNow(Date.now());
@@ -120,7 +133,7 @@ function App(){
  const historyDate=value=>formatZoned(value,zone,{...displayTime,year:'numeric',month:'short',day:'numeric',second:'2-digit'});
  const date=value=>formatZoned(value,zone,{...displayTime,month:'short',day:'numeric'});
  const short=value=>formatZoned(value,zone,displayTime);
- const navigate=(next,id='')=>{mobileNavigation.current?.close();setDialog(null);setWorkflowError('');setView(next);setRecord(id);setProjectTab('Tasks');setFileFocus(null);window.scrollTo(0,0);};
+ const navigate=(next,id='')=>{mobileNavigation.current?.close();setDialog(null);setDrawerId(null);setDrawerQueue([]);drawerAnchor.current=null;setWorkflowError('');setView(next);setRecord(id);setProjectTab('Tasks');setFileFocus(null);setIntakeBatchFilter('');setRequestFilePage(0);window.scrollTo(0,0);};
  useEffect(()=>{
   if(projectTab!=='Files & workflows'||!fileFocus)return;
   const workflow=document.getElementById('workflow-'+fileFocus);
@@ -130,7 +143,60 @@ function App(){
    workflow.scrollIntoView({block:'start'});
   }
   setFileFocus(null);
- },[projectTab,fileFocus]);
+ },[projectTab,fileFocus,requestFilePage]);
+ function previewManifest(input){
+  if(state.labData)return {error:'Return to demo requests before using intake.'};
+  return planManifest(input,state);
+ }
+ function commitManifest(preview){
+  if(state.labData)return {error:'The practice queue is disposable. Return to demo requests to use intake.'};
+  const result=applyManifest(preview,state);
+  if(result.error)return {error:result.error};
+  if(result.state!==state){
+   try{localStorage.setItem(dataKey,JSON.stringify(result.state));}
+   catch{return {error:'Browser storage could not save this batch. No files or tasks were added. Export the retry rows before leaving.'};}
+   setState(result.state);
+  }
+  const {state:_,...receipt}=result;
+  return receipt;
+ }
+ function toggleQueueLab(){
+  if(state.labData){if(labOriginal.current){const original=labOriginal.current;labOriginal.current=null;setState(original);}}
+  else{
+   if(Object.keys(activeTimers).length||anyBreak){setNotice('Pause running timers and breaks before opening the practice data.');return;}
+   labOriginal.current=state;
+   setState(makeQueueLab(state,Date.now(),zone,toInstant));
+  }
+  setDrawerId(null);setDrawerQueue([]);setDialog(null);setNotice('');
+ }
+ function openQueueTask(id,ids){
+  drawerAnchor.current=document.activeElement;
+  setDrawerQueue([...new Set(ids??[])]);
+  setWorkflowError('');
+  setDrawerId(id);
+ }
+ function closeTaskDrawer(){
+  setDrawerId(null);setDrawerQueue([]);setWorkflowError('');
+  const anchor=drawerAnchor.current;drawerAnchor.current=null;
+  if(anchor)requestAnimationFrame(()=>{if(anchor.isConnected)anchor.focus({preventScroll:true});});
+ }
+ function previewPMBulk(ids,assignee,operation){return planPMBulk({ids,assignee,operation,state});}
+ function applyPMBulk(preview){
+  const params={ids:preview.ids,assignee:preview.assignee,operation:preview.operation};
+  const latest=planPMBulk({...params,state});
+  if(latest.fingerprint!==preview.fingerprint)return {applied:0,stale:true};
+  const count=latest.eligible.length;
+  if(!count)return {applied:0};
+  commit('Bulk reassigned tasks',(current,ts)=>{
+   const check=planPMBulk({...params,state:current});
+   // The accepted preview is atomic: a changed scope never silently becomes a different batch.
+   if(check.fingerprint!==preview.fingerprint)return current;
+   const accepted=new Set(check.eligible.map(item=>item.id));
+   return {...current,tasks:current.tasks.map(t=>accepted.has(t.id)?patchRecord(t,{person:check.assignee},ts,'person'):t)};
+  });
+  setNotice(count+' task'+(count===1?'':'s')+' reassigned to '+latest.assignee);
+  return {applied:count,skipped:latest.skipped.length};
+ }
  function catalogDeleteReason(s,catalog,id){
   const savedTasks=[...s.tasks,...(s.deletedTasks??[])];
   if((catalog==='statuses'&&initialStatuses.some(status=>status.id===id))||(catalog==='requestStatuses'&&(id==='Ready'||id===finalizingStatusId(s.requestStatuses)))){
@@ -162,7 +228,27 @@ function App(){
  const defectEntries=defect?activity.filter(entry=>entry.recordId===defect.id&&entry.recordName==='Defect'):[];
  const defectLocked=defect?.status==='Closed';
  const requestTasks=req?tasks.filter(t=>t.request===req.id):[];
+ const drawerTask=drawerId?tasks.find(t=>t.id===drawerId):null;
+ const activeQueueIds=useMemo(()=>new Set(pmRows.flatMap(item=>item.exceptions.map(t=>t.id))),[pmRows]);
+ const drawerIndex=drawerQueue.indexOf(drawerId);
+ const prevException=drawerQueue.slice(0,Math.max(0,drawerIndex)).reverse().find(id=>activeQueueIds.has(id));
+ const nextException=drawerQueue.slice(drawerIndex+1).find(id=>activeQueueIds.has(id));
+
  const requestFiles=req?workflowFiles.filter(f=>f.request===req.id&&!f.archivedAt):[];
+ const requestBatches=req?batches.filter(b=>b.requestId===req.id):[];
+ const filteredRequestFiles=intakeBatchFilter?requestFiles.filter(f=>f.intakeBatchId===intakeBatchFilter):requestFiles;
+ const fileLimit=50;
+ const requestMaxPage=Math.max(0,Math.ceil(filteredRequestFiles.length/fileLimit)-1);
+ const filePage=Math.min(requestFilePage,requestMaxPage);
+ const shownFiles=filteredRequestFiles.slice(filePage*fileLimit,(filePage+1)*fileLimit);
+ const shownFileIds=new Set(shownFiles.map(f=>f.id));
+ const requestTaskByFile=new Map();
+ for(const task of requestTasks){
+  if(!requestTaskByFile.has(task.fileId))requestTaskByFile.set(task.fileId,[]);
+  requestTaskByFile.get(task.fileId).push(task);
+ }
+ const shownTasks=requestTasks.filter(t=>shownFileIds.has(t.fileId)||!t.fileId);
+
  const removedFiles=req?workflowFiles.filter(f=>f.request===req.id&&f.archivedAt):[];
  const activeTask=active&&taskOf(active.id);
  const elapsed=activeTask?recordedSeconds(activeTask):0;
@@ -436,11 +522,11 @@ function App(){
   });
   setDialog(null);setNotice(complete?'Task completed':'Timer paused');
  }
- function saveCorrection(values){
+ function saveCorrection(values,id=task?.id){
   const timestamp=Date.now();
-  const check=correctTaskTime(state,task.id,values,profile,timestamp);
+  const check=correctTaskTime(state,id,values,profile,timestamp);
   if(check.error)return check.error;
-  commit('Corrected work time',s=>correctTaskTime(s,task.id,values,profile,timestamp).state??s,timestamp);
+  commit('Corrected work time',s=>correctTaskTime(s,id,values,profile,timestamp).state??s,timestamp);
   setNotice('Work time correction saved');
  }
  function bookBreak(start,end){
@@ -491,7 +577,7 @@ function App(){
  function taskAction(t){
   if(active?.id===t.id)return <button onClick={()=>stop()}>Pause</button>;
   if(parents.has(t.id)||phase(t.status)==='Complete'||!editable(t))return <button onClick={()=>navigate('Task',t.id)}>View</button>;
-  if(taskBlocked(t)&&t.person!==profile)return <button onClick={()=>navigate('Task',t.id)}>View</button>;
+  if(taskBlocked(t))return <button onClick={()=>view==='My work'?setDrawerId(t.id):navigate('Task',t.id)}>View blocker</button>;
   if(t.person&&t.person!==profile)return <button onClick={()=>navigate('Task',t.id)}>View</button>;
   if(!t.person)return <button onClick={()=>navigate('Task',t.id)}>View</button>;
   return <button onClick={()=>start(t)}>{t.status==='Paused'?'Resume':'Start timer'}</button>;
@@ -501,7 +587,7 @@ function App(){
  }
  function fileWorkflows(files,request,parentId){
   return <FileWorkflows key={parentId??request.id} files={files} tasks={tasks.filter(item=>item.request===request.id)}
-   taskDiscussionCount={id=>discussionCount('task',id)} account={request.account} parentId={parentId} openTask={id=>navigate('Task',id)} locked={isRunning}
+   taskDiscussionCount={id=>discussionCount('task',id)} account={request.account} parentId={parentId} openTask={id=>view==='Request'?setDrawerId(id):navigate('Task',id)} locked={isRunning}
    addTask={file=>setDialog({kind:'newtask',request:request.id,file})}
    editFile={file=>setDialog({kind:'renamefile',file})} deleteFile={file=>setDialog({kind:'deletefile',file})}
    orders={workflowOrders} deleteTasks={confirmTaskDeletion} editSelected={(ids,field)=>setDialog({kind:'bulk-edit',ids,field})}
@@ -512,7 +598,7 @@ function App(){
   return <div className="table-wrap"><FilterTable exportName={view==='Overview'?'recent-requests':'requests'}><thead><tr><th>Request</th><th>Account</th><th>Due</th><th>Forecast</th><th>Status</th><th>Delivery risk</th></tr></thead><tbody>{items.map(r=><tr key={r.id}><td><button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><DiscussionCount count={discussionCount('request',r.id)}/><small>{r.id} · {estimates[r.id]?.fileCount??0} created / {r.files} planned</small></td><td>{accountLabel(r.account)}</td><td data-sort-value={r.due?Date.parse(r.due):undefined}>{date(r.due)}</td><td data-sort-value={estimates[r.id]?.forecast}>{date(estimates[r.id]?.forecast)}{estimates[r.id]?.provisional&&estimates[r.id].forecast!=null&&<small>Provisional</small>}</td><td>{statusBadge(r.status,requestStatuses)}</td><td>{badge(estimates[r.id]?.risk??'Unscheduled')}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No matching requests.</div>}</div>;
  }
  function taskTable(items){
-  return <div className="table-wrap"><FilterTable exportName={view==='Planning'?'team-dispatch':'tasks'}><thead><tr><th>File / operation</th><th>Assignee</th><th>Due</th><th title="Estimated effort">Est.</th><th title="Recorded work time">Recorded</th><th>Status</th><th>Action</th></tr></thead><tbody>{items.map(t=>{const e=estimate(requestOf(t.request)?.account,t.type,t.pages);return <tr key={t.id}><td><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><DiscussionCount count={discussionCount('task',t.id)}/><small>{t.parentTask?'Subtask · ':''}{typeLabel(t.type)} · {t.id}</small></td><td>{parents.has(t.id)?'Subtasks only':canManage&&view==='Planning'?
+  return <div className="table-wrap"><FilterTable exportName={view==='Planning'?'team-dispatch':'tasks'}><thead><tr><th>File / operation</th><th>Assignee</th><th>Due</th><th title="Estimated effort">Est.</th><th title="Recorded work time">Recorded</th><th>Status</th><th>Action</th></tr></thead><tbody>{items.map(t=>{const e=estimate(requestOf(t.request)?.account,t.type,t.pages);return <tr key={t.id}><td><button className="link record" onClick={()=>view==='My work'?setDrawerId(t.id):navigate('Task',t.id)}>{t.file}</button><DiscussionCount count={discussionCount('task',t.id)}/><small>{t.parentTask?'Subtask · ':''}{typeLabel(t.type)} · {t.id}</small></td><td>{parents.has(t.id)?'Subtasks only':canManage&&view==='Planning'?
   <WorkflowOperator task={t} {...{people,suggestOperator}} disabled={isRunning(t.id)} save={fields=>changeTask(t.id,fields)}/>:
   t.person||'Unassigned'}</td><td data-sort-value={t.due?Date.parse(t.due):undefined}>{date(t.due)}</td><td>{parents.has(t.id)?'—':formatMinutes(e.minutes)}{!parents.has(t.id)&&e.source==='Historical'&&<small>Historical</small>}</td><td className="recorded-effort">{t.workflowGroup?'—':recordedEffort(t)}</td><td>{statusBadge(t.status)}</td><td>{taskAction(t)}</td></tr>;})}</tbody></FilterTable>{!items.length&&<div className="empty">No matching tasks.</div>}</div>;
  }
@@ -527,9 +613,9 @@ function App(){
    <td>{badge(d.severity)}</td><td>{badge(d.status)}</td>
   </tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No findings to show.</div>}</div>;
  }
- const canNavigate=name=>name==='Productivity'?role==='Manager':
-  canManage||['Requests','My work','Defects','News feed'].includes(name)||canSeeResources&&name==='Planning';
- const heading={'News feed':['News feed','Find and revisit updates for your accounts.'],Productivity:['Team productivity','Review completed tasks, scheduled work, and shift utilization.'],Profile:[profile+'’s profile','Review recorded work sessions in your selected time zone.'],Teams:['Team organization','View team leads, subteams, and operator assignments.'],Reporting:['Reporting','Review request and task records saved in this workspace.'],Admin:['Admin console','Manage demo role permissions.'],Overview:['Delivery overview','Monitor commitments, available work, and quality in one place.'],Requests:['Requests','Manage project intake, effort estimates, and delivery commitments.'],Planning:['Team dispatch','Review ready work and choose an available operator.'],'My work':['My work','Review your assignments and record active work.'],Defects:['Escalations & defects','Review findings and trace them to the affected work.'],Request:[req?.title,req?.id+' · '+accountLabel(req?.account)],Task:[task?.file,task?.id+' · '+typeLabel(task?.type)],Defect:[defect?.title,defect?.id+' · Defect report']}[view];
+ const canNavigate=name=>name==='Batch intake'?canEditRequest(role)&&!state.labData:name==='Command center'?canEditRequest(role):name==='Productivity'?role==='Manager':
+  canManage||['Requests','My work','Defects','News feed','Dashboards'].includes(name)||canSeeResources&&name==='Planning';
+ const heading={'Batch intake':['Batch intake','Preview a CSV manifest before creating files or releasing work.'],'Command center':['PM Command Center','Triage delivery exceptions, inspect the work behind them, and reassign eligible tasks.'],Dashboards:['Personal dashboards','Build the reporting view you need without changing anyone else’s workspace.'],'News feed':['News feed','Find and revisit updates for your accounts.'],Productivity:['Team productivity','Review completed tasks, scheduled work, and shift utilization.'],Profile:[profile+'’s profile','Review recorded work sessions in your selected time zone.'],Teams:['Team organization','View team leads, subteams, and operator assignments.'],Reporting:['Reporting','Review request and task records saved in this workspace.'],Admin:['Admin console','Manage demo role permissions.'],Overview:['Delivery overview','Monitor commitments, available work, and quality in one place.'],Requests:['Requests','Manage project intake, effort estimates, and delivery commitments.'],Planning:['Team dispatch','Review ready work and choose an available operator.'],'My work':['My work','Review your assignments and record active work.'],Defects:['Escalations & defects','Review findings and trace them to the affected work.'],Request:[req?.title,req?.id+' · '+accountLabel(req?.account)],Task:[task?.file,task?.id+' · '+typeLabel(task?.type)],Defect:[defect?.title,defect?.id+' · Defect report']}[view];
  const visibleNewsAccounts=newsAccounts(state,accounts);
  const discussionCount=(kind,id)=>state.discussions?.[kind+':'+id]?.length??0;
  const mentionUsers=Object.entries(profiles).filter(([,person])=>person.active!==false&&person.disabled!==true).map(([name])=>name).sort();
@@ -563,7 +649,7 @@ function App(){
   },
  };
  const relatedRequest=req??requestOf(task?.request??defect?.request);
- const trail=[['Workspace',role==='Operator'?'My work':'Overview','']];
+ const trail=[['Workspace',homeFor(role),'']];
  if(relatedRequest){
   trail.push(['Requests','Requests','']);
   trail.push([relatedRequest.title,'Request',relatedRequest.id]);
@@ -622,19 +708,20 @@ function App(){
  <div className="body">
  <header className="top"><nav className="crumb" aria-label="Breadcrumb"><ol>{trail.map(([label,page,id],index)=>
   <li key={page+id}>{index===trail.length-1?<span aria-current="page">{label}</span>:
-   <button type="button" className="link" onClick={()=>navigate(page,id)}>{label}</button>}</li>)}</ol></nav><div className="controls"><span className="demo-tag">Sample data</span><label>Profile <select value={profile} onChange={e=>{
+   <button type="button" className="link" onClick={()=>navigate(page,id)}>{label}</button>}</li>)}</ol></nav><div className="controls"><span className="demo-tag review-preview-tag">Design review · Sample data</span><label>Profile <select value={profile} onChange={e=>{
  const name=e.target.value;setDialog(null);setState(s=>({...s,profile:name}));
- navigate(profiles[name].role==='Operator'?'My work':'Overview');
+ navigate(homeFor(profiles[name].role));
  }}>{Object.keys(demoProfiles).map(name=><option key={name}>{name}</option>)}</select></label>
- <label>Role <select value={role} onChange={e=>{const r=e.target.value;setDialog(null);changeProfilePreference({role:r});navigate(r==='Operator'?'My work':'Overview');}}>{timelineRoles.map(x=><option key={x}>{x}</option>)}</select></label><label>Time zone <select value={zone} onChange={e=>changeProfilePreference({zone:e.target.value})}>{Object.keys(zones).map(z=><option key={z} value={z}>{zoneCode(z,now)}</option>)}</select></label></div></header>
+ <label>Role <select value={role} onChange={e=>{const r=e.target.value;setDialog(null);changeProfilePreference({role:r});navigate(homeFor(r));}}>{timelineRoles.map(x=><option key={x}>{x}</option>)}</select></label><label>Time zone <select value={zone} onChange={e=>changeProfilePreference({zone:e.target.value})}>{Object.keys(zones).map(z=><option key={z} value={z}>{zoneCode(z,now)}</option>)}</select></label></div></header>
  <main>
+ {state.labData&&view!=='Command center'&&<div className="pm-lab-return"><span>Practice data · changes aren’t saved</span><button onClick={()=>navigate('Command center')}>Return to command center</button></div>}
  {dialog?.kind==='defect'?<>
   <div className="heading"><div><h1>{dialog.existing?'Edit RCA report':'New RCA report'}</h1></div></div>
   <DefectForm key={dialog.existing?.id||'new'} requests={requests} tasks={tasks} config={dialog}
    save={saveDefect} {...{reviewers,canReview,typeLabel,accountLabel,teamGroups}} cancel={()=>setDialog(null)}/>
  </>:<>
  {['Request','Task','Defect'].includes(view)&&<button className="link back" onClick={()=>navigate(view==='Request'?'Requests':view==='Task'?(task?.parentTask?'Task':role==='Operator'?'My work':'Request'):'Defects',task?.parentTask||task?.request)}>‹ Back</button>}
- <div className="heading"><div><h1>{heading?.[0]}</h1>
+ {view!=='Batch intake'&&<div className={view==='Request'?'heading review-project-heading':'heading'}><div>{view==='Request'&&req&&<span className="review-kicker">{req.id} · {accountLabel(req.account)}</span>}<h1>{heading?.[0]}</h1>
  {view==='Request'&&req&&<div className="request-heading-status">
   <div><small>Request status</small>{canManage?<StatusPicker label="Request status"
    statuses={requestStatuses} value={req.status}
@@ -645,9 +732,9 @@ function App(){
    {requestEstimate.unsizedFiles>0&&<small>{requestEstimate.unsizedFiles} created file(s) have no active or completed tasks.</small>}
   </div>
  </div>}
- <p>{heading?.[1]}</p></div>{(['Overview','Requests'].includes(view)&&canEditRequest(role))&&<button className="primary" onClick={()=>setDialog({kind:'request'})}><Icon name="plus"/> New request</button>}{view==='Request'&&req&&canEditRequest(role)&&<button onClick={()=>setDialog({kind:'edit-request',id:req.id})}>Edit request</button>}{view==='Defects'&&<button className="primary" onClick={()=>setDialog({kind:'defect'})}><Icon name="plus"/> New report</button>}</div>
+ {view!=='Request'&&<p>{heading?.[1]}</p>}</div>{(['Command center','Overview','Requests'].includes(view)&&canEditRequest(role))&&<button className="primary" onClick={()=>setDialog({kind:'request'})}><Icon name="plus"/> New request</button>}{view==='Request'&&req&&canEditRequest(role)&&<button onClick={()=>setDialog({kind:'edit-request',id:req.id})}>Edit request</button>}{view==='Defects'&&<button className="primary" onClick={()=>setDialog({kind:'defect'})}><Icon name="plus"/> New report</button>}</div>}
  {workflowError&&<div className="workflow-error" role="alert"><span>{workflowError}</span><button aria-label="Dismiss error" onClick={()=>setWorkflowError('')}>Dismiss</button></div>}
- {activeTask&&<div className="timer"><div>{badge('In progress')} <button className="link" onClick={()=>navigate('Task',activeTask.id)}>{activeTask.file} · {typeLabel(activeTask.type)}</button></div>
+ {activeTask&&<div className="timer review-active-timer"><div>{badge('In progress')} <button className="link" onClick={()=>navigate('Task',activeTask.id)}>{activeTask.file} · {typeLabel(activeTask.type)}</button></div>
  <div><strong>{clock(elapsed)}</strong>
   {floating.control}
   <button onClick={()=>stop()}>Pause</button><button className="primary" onClick={()=>stop(true)}>Complete</button>
@@ -686,10 +773,16 @@ function App(){
   [1.2,.9,.7,.6].map((value,index)=>[index+1,value]))}>Export CSV</button></div><div className="bars" aria-label="Example quality trend: 1.2, 0.9, 0.7, 0.6"><div className="chart-grid"/>{[1.2,.9,.7,.6].map((v,i)=><div className="bar-column" key={i}><div style={{height:(v/1.2)*86+'%'}} className="chart-bar"><span>{v.toFixed(1)}</span></div><small>Week {i+1}</small></div>)}</div></section></>}
 
  {view==='Productivity'&&role==='Manager'&&<Productivity workPlan={workPlan} tasks={allTasks} shifts={{...shiftDefaults,...shifts}} {...{timers,statuses,now,teamGroups,profiles,zone,toInstant,navigate,typeLabel,archivedFiles,timeOff,breakPlans,breakLogs,activeBreaks}}/>}
+ {view==='Dashboards'&&<PersonalDashboard key={profile} {...{profile,role,requests,tasks,taskTypes,teamGroups,zone,people,typeLabel,accountLabel,navigate,estimates}} taskStatuses={statuses}/> }
  {view==='Reporting'&&canManage&&<Reporting {...{discussionCount}} taskStatuses={statuses} requests={requests.map(request=>({...request,initialMinutes:estimates[request.id]?.missing?null:estimates[request.id]?.effort}))} {...{tasks,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups,accountLabel}}/>}
  {(view==='Reporting'&&canManage||view==='Overview'&&role==='Manager')&&<DefectPerformance records={defects} profiles={profiles} groups={teamGroups} {...{accountLabel,zone}}/>}
+ {view==='Batch intake'&&canEditRequest(role)&&!state.labData&&<ManifestIntake key={profile} requests={requests.filter(r=>!r.archivedAt&&statusGroup(requestStatuses,r.status)!=='Complete')} {...{batches,previewManifest,commitManifest}} onOpenRequest={id=>navigate('Request',id)}/>}
+ {view==='Command center'&&canEditRequest(role)&&<PMCommand key={profile+':'+!!state.labData}
+  {...{profile,zone,date,accountLabel,typeLabel,now}} rows={pmRows} onOpenRequest={id=>navigate('Request',id)} onOpenTask={openQueueTask}
+  assignees={people.filter(p=>profiles[p].active!==false&&profiles[p].disabled!==true)}
+  planBulk={previewPMBulk} onApplyBulk={applyPMBulk} loadLab={toggleQueueLab} labActive={!!state.labData}/>}
  {view==='Requests'&&<section className="panel">{requestTable(requests)}</section>}
- {view==='Request'&&req&&<><section className="panel summary"><div><small>Account</small>{canManage?<AccountPicker
+ {view==='Request'&&req&&<><section className="panel summary review-project-facts"><div><small>Account</small>{canManage?<AccountPicker
   value={req.account} accounts={accounts} editor={accountEditor} onChange={account=>{
    if(account===req.account)return;
    commit('Changed request account',(s,timestamp)=>({...s,requests:s.requests.map(item=>item.id===req.id?patchRecord(item,
@@ -697,18 +790,28 @@ function App(){
   }}/>:<strong>{accountLabel(req.account)}</strong>}</div><div><small>Project owner</small>{canManage?<select aria-label="Project owner" value={req.owner||''} onChange={e=>{
  const owner=e.target.value;
  commit('Changed project owner',(s,timestamp)=>({...s,requests:s.requests.map(r=>r.id===req.id?patchRecord(r,{owner},timestamp,'owner'):r)}));
- }}><option value="">Unassigned</option>{people.map(person=><option key={person}>{person}</option>)}</select>:<strong>{req.owner||'Unassigned'}</strong>}</div><div><small>Due</small><strong>{date(req.due)}</strong></div><div><small>{requestEstimate.remainingMissing?'Known remaining effort':'Estimated remaining effort'}</small><strong>{requestEstimate.taskCount?formatMinutes(requestEstimate.remainingEffort):'—'}</strong>
+ }}><option value="">Unassigned</option>{people.map(person=><option key={person}>{person}</option>)}</select>:<strong>{req.owner||'Unassigned'}</strong>}</div><div><small>Committed due date</small><strong>{date(req.due)}</strong></div><div><small>{requestEstimate.remainingMissing?'Known remaining effort':'Estimated remaining effort'}</small><strong>{requestEstimate.taskCount?formatMinutes(requestEstimate.remainingEffort):'—'}</strong>
   <small>{requestEstimate.fileCount} created files · {requestEstimate.taskCount} tasks{requestEstimate.missing>0?' · '+requestEstimate.missing+' without estimates':''}</small></div></section>
- <div className="panel-header request-toolbar">
- {tabs(['Files & workflows','Kanban view','Escalations & defects',...(canSeeActivity?['Activity log']:[])],projectTab==='Tasks'?'Files & workflows':projectTab,setProjectTab)}
+ <div className="review-sectionbar">
+ {['Tasks','Files & workflows','Kanban view','Escalations & defects',...(canSeeActivity?['Activity log']:[])].map((key,i)=><button aria-pressed={key===projectTab} className={key===projectTab?'primary':undefined} key={key} onClick={()=>setProjectTab(key)}>{['Workspace views','File setup','File board','Escalations & defects','Activity log'][i]}</button>)}
  {projectTab==='Escalations & defects'&&<button onClick={()=>setDialog({kind:'defect',request:req.id})}>New report</button>}
  {canManage&&['Tasks','Files & workflows','Kanban view'].includes(projectTab)&&<button className="primary" onClick={()=>setDialog({kind:'newfile',request:req.id})}><Icon name="plus"/> Add file</button>}
  </div>
  {projectTab==='Activity log'&&canSeeActivity&&<ActivityLog key={req.id} entries={activity.filter(entry=>entry.requestIds.includes(req.id))} date={historyDate}/>}
  {projectTab==='Escalations & defects'&&<section className="panel">{defectTable(defects.filter(d=>d.request===req.id))}</section>}
- {projectTab==='Kanban view'&&<FileKanban files={requestFiles} tasks={requestTasks} statuses={statuses}
+ {['Tasks','Files & workflows','Kanban view'].includes(projectTab)&&(requestFiles.length>fileLimit||requestBatches.length>0)&&<div className="panel panel-header filters">
+  {requestBatches.length>0&&<label>Batch <select aria-label="Filter files by intake batch" value={intakeBatchFilter} onChange={e=>{setIntakeBatchFilter(e.target.value);setRequestFilePage(0);}}><option value="">All files</option>{requestBatches.map(b=><option key={b.id} value={b.id}>{b.label} ({b.counts.accepted} accepted)</option>)}</select></label>}
+  <span>{shownFiles.length?filePage*fileLimit+1:0}–{filePage*fileLimit+shownFiles.length} of {filteredRequestFiles.length} files</span>
+  <button disabled={filePage===0} onClick={()=>setRequestFilePage(filePage-1)}>Previous files</button>
+  <button disabled={filePage===requestMaxPage} onClick={()=>setRequestFilePage(filePage+1)}>Next files</button>
+ </div>}
+ {projectTab==='Kanban view'&&<FileKanban files={shownFiles} tasks={shownTasks} statuses={statuses}
   openFile={id=>{setFileFocus(id);setProjectTab('Files & workflows');}}/>}
- {['Tasks','Files & workflows'].includes(projectTab)&&fileWorkflows(requestFiles,req)}
+ {projectTab==='Tasks'&&<RequestWorkspace key={profile+':'+req.id} request={req} files={shownFiles} profile={profile}
+  tasks={shownFiles.flatMap(file=>workflowOrder(requestTaskByFile.get(file.id)??[],workflowOrders[file.id]??[])).concat(shownTasks.filter(t=>!t.fileId))}
+  {...{phase,statusBadge,typeLabel,date,now}} blocked={taskBlocked} openTask={setDrawerId}
+  actions={<button onClick={()=>setProjectTab('Files & workflows')}>Manage files & workflow</button>}/>}
+ {projectTab==='Files & workflows'&&fileWorkflows(shownFiles,req)}
  {canManage&&['Tasks','Files & workflows'].includes(projectTab)&&removedFiles.length>0&&
   <details className="panel removed-files"><summary>Deleted files ({removedFiles.length})</summary>
    {removedFiles.map(file=><div key={file.id}><span>{file.name}</span><button onClick={()=>updateFile(file,'restore')}>Restore</button></div>)}
@@ -776,7 +879,12 @@ function App(){
  </div></>}
  {view==='My work'&&<><Breaks plans={breakPlans[profile]??[]} running={activeBreak} floatControl={activeBreak&&floating.control} dailyBreaks={dailyBreaks}
   {...{zone,toInstant,date,now,clock}} book={bookBreak} start={startBreak} end={endBreak} remove={cancelBreak}/>
- <section className="panel"><div className="panel-header filters">{tabs(['Table','Cards'],mode,setMode)}</div>{(()=>{const items=tasks.filter(t=>!parents.has(t.id)&&t.person===profile);return mode==='Table'?taskTable(items):<div className="task-cards">{items.map(t=><article key={t.id}><small>{typeLabel(t.type)} · {t.request}</small><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><DiscussionCount count={discussionCount('task',t.id)}/>{statusBadge(t.status)}<p>{date(t.due)}</p>{taskAction(t)}</article>)}{!items.length&&<p className="empty">No matching tasks.</p>}</div>;})()}</section></>}
+ <section className="panel"><div className="review-queue-head"><h2>Work queue</h2><p className="review-scope-help">Your assignments, with ready and blocked work separated.</p></div>
+ <div className="panel-header filters">{tabs(['Open','Ready','In progress','Blocked','Complete'],queue,setQueue)}{tabs(['Table','Cards'],mode,setMode)}</div>
+ {(()=>{const bucket=t=>phase(t.status)==='Complete'?'Complete':taskBlocked(t)?'Blocked':phase(t.status)==='In progress'?'In progress':'Ready';
+ const items=tasks.filter(t=>!parents.has(t.id)&&!t.workflowGroup&&!isCancelled(t,statuses)&&t.person===profile&&(queue==='Open'?bucket(t)!=='Complete':bucket(t)===queue));
+ return mode==='Table'?taskTable(items):<div className="task-cards">{items.map(t=><article key={t.id}><small>{typeLabel(t.type)} · {t.request}</small><button className="link record" onClick={()=>setDrawerId(t.id)}>{t.file}</button><DiscussionCount count={discussionCount('task',t.id)}/>{bucket(t)==='Blocked'?<span className="review-pill blocked">Blocked</span>:statusBadge(t.status)}<p>{date(t.due)}</p>{taskAction(t)}</article>)}{!items.length&&<p className="empty">No matching tasks.</p>}</div>;})()}</section></>}
+
  {view==='Task'&&task&&(task.deletedAt!=null||archivedFiles.has(task.fileId))&&<section className="panel"><p className="note">{task.deletedAt!=null?'This task was deleted.':'This task belongs to a deleted file.'}</p>
   <button className="link" onClick={()=>navigate('Request',task.request)}>Open related request</button></section>}
  {view==='Task'&&task&&task.deletedAt==null&&!archivedFiles.has(task.fileId)&&<><section className="panel details"><div className="panel-header"><div>{(taskIsParent||!editable(task))&&statusBadge(task.status)} <button className="link" onClick={()=>navigate('Request',task.request)}>{task.request}</button></div><div className="workflow-actions">{taskAction(task)}{canManage&&<WorkflowIconAction icon="trash" danger label={'Delete task '+task.id} onClick={()=>confirmTaskDeletion([task.id])}/>}</div></div>
@@ -852,6 +960,31 @@ function App(){
   <div className="panel discussion-panel"><Discussion key={discussionKey} {...discussionFor(discussionKey)}/></div>}
  </main><footer>Production Workspace <span>Prototype · Changes stay in this browser</span></footer>
  </div>
+ {drawerTask&&<TaskDrawer key={drawerTask.id} task={drawerTask} label={drawerTask.workflowGroup?'Workflow group':typeLabel(drawerTask.type)} onClose={closeTaskDrawer} onFull={()=>navigate('Task',drawerTask.id)}>
+  {drawerQueue.length>0&&<div className="pm-drawer-steps" aria-label="Exception navigation"><button disabled={!prevException} onClick={()=>{setWorkflowError('');setDrawerId(prevException);}}>Previous exception</button><span>{drawerIndex>=0?(drawerIndex+1)+' of '+drawerQueue.length:'Prerequisite'}</span><button disabled={!nextException} onClick={()=>{setWorkflowError('');setDrawerId(nextException);}}>Next exception</button></div>}
+  <section className="panel">
+   <div className="panel-header"><div>{statusBadge(drawerTask.status)} {taskBlocked(drawerTask)&&<span className="review-pill blocked">Blocked</span>}</div>
+    {active?.id===drawerTask.id?<div className="workflow-actions"><strong>{clock(elapsed)}</strong><button onClick={()=>stop()}>Pause</button><button className="primary" onClick={()=>stop(true)}>Complete</button></div>:
+    drawerTask.person===profile&&!parents.has(drawerTask.id)&&!drawerTask.workflowGroup&&phase(drawerTask.status)!=='Complete'&&!taskBlocked(drawerTask)&&
+      <button className="primary" disabled={!!active||!!activeBreak||isRunning(drawerTask.id)} onClick={()=>start(drawerTask)}>{drawerTask.status==='Paused'?'Resume':'Start timer'}</button>}</div>
+   {drawerTask.person===profile&&active?.id!==drawerTask.id&&(active||activeBreak)&&<p className="note">Pause your current timer or end your break before starting another.</p>}
+   <div className="properties">
+    <div><small>Assignee</small>{canManage&&!parents.has(drawerTask.id)&&!drawerTask.workflowGroup?<label><select aria-label="Drawer assignee" disabled={isRunning(drawerTask.id)} value={drawerTask.person||''} onChange={e=>changeTask(drawerTask.id,{person:e.target.value||null})}><option value="">Unassigned</option>{people.map(name=><option key={name}>{name}</option>)}</select></label>:<strong>{drawerTask.person||'Unassigned'}</strong>}</div>
+    <div><small>Due</small>{canManage?<InlineDue task={drawerTask} zone={zone} showError={setWorkflowError} localValue={localValue} toInstant={toInstant} save={fields=>changeTask(drawerTask.id,fields)}/>:<strong>{date(drawerTask.due)}</strong>}</div>
+    <div><small>Work logged</small><strong>{recordedEffort(drawerTask)}</strong></div>
+    {editable(drawerTask)&&!drawerTask.workflowGroup&&!parents.has(drawerTask.id)&&<div><small>Status</small><TaskStatus task={drawerTask} statuses={statuses} locked={isRunning(drawerTask.id)} blocked={taskBlocked(drawerTask)} save={fields=>changeTask(drawerTask.id,fields)}/></div>}
+   </div>
+   {workflowError&&<p className="note" role="alert">{workflowError}</p>}
+  </section>
+  <section className="panel review-deps"><h2>Dependencies</h2>
+    {dependencyIds(drawerTask,tasks).length?dependencyIds(drawerTask,tasks).map(id=>{const step=taskOf(id);return step?<div key={id}><button className="link" onClick={()=>setDrawerId(id)}>{typeLabel(step.type)} · {step.file}</button> {statusBadge(step.status)}</div>:<p key={id}>Missing prerequisite · {id}</p>;}):<p>No prerequisites.</p>}
+  </section>
+  <SessionList task={drawerTask} active={timers} date={historyDate} clock={clock} now={now}>
+   {correctionAccess[role]&&!parents.has(drawerTask.id)&&!drawerTask.workflowGroup&&<CorrectTime key={drawerTask.id} task={drawerTask} {...{people,zone,toInstant,localValue}} running={timers.find(timer=>timer.id===drawerTask.id)} date={historyDate} save={values=>saveCorrection(values,drawerTask.id)}/>}
+  </SessionList>
+  <section className="panel review-deps"><h2>Related defects</h2>{defects.filter(d=>linkedTaskIds(d).includes(drawerTask.id)).map(d=><button key={d.id} className="link" onClick={()=>navigate('Defect',d.id)}>{d.title}</button>)}{!defects.some(d=>linkedTaskIds(d).includes(drawerTask.id))&&<p>No linked defects.</p>}</section>
+  <Discussion key={'drawer:'+drawerTask.id} {...discussionFor('task:'+drawerTask.id)}/>
+ </TaskDrawer>}
  {notice&&<div className="toast" role="status">{notice}</div>}
  {dialog&&dialog.kind!=='defect'&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setDialog(null);}}><div className={'modal '+(dialog.kind==='rank'?'wide':'')} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
  <div className="dialog-head"><h2 id="dialog-title">{{request:'New request','edit-request':'Edit request',rank:'Ranked operator suggestions',timer:'Another timer is running',newfile:'Add file',renamefile:'Rename file',deletefile:'Delete file','confirm-due':'Update subtask due dates?','bulk-edit':'Set '+bulkWorkflowFields[dialog.field]+' for selected tasks','delete-tasks':tasksToDelete.length===1?'Delete task?':'Delete selected tasks?','confirm-task-move':'Change task type and move?',newtask:dialog.parent?'Add subtask':'Add file task'}[dialog.kind]}</h2><button aria-label="Close dialog" onClick={()=>setDialog(null)}><Icon name="x"/></button></div>

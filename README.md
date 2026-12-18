@@ -12,6 +12,10 @@ Unzip Localization_Tracking_Cloudflare_Pages_Demo.zip, then open index.html to t
 To share a test link, upload that same ZIP with Cloudflare Pages Direct Upload. The ZIP has
 index.html at its root and requires no build settings, service keys, or environment variables.
 
+## Batch intake review
+
+See the [manifest intake walkthrough](review/MANIFEST-INTAKE.md) for the CSV format, synthetic samples, and replay/retry rules. No CRM connection or live data is needed.
+
 ## Edit the source
 
 From the extracted source directory, run npm ci and npm run dev. Run npm run build to build

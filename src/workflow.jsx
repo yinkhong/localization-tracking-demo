@@ -17,12 +17,13 @@ export const defaultActivityAccess = {'Manager':true,'PM':true,'Team lead':true,
 
 export function bootstrapWorkflow(state) {
  const files = [...(state.workflowFiles ?? [])];
+ const fileIds=new Set(files.map(file=>file.id));
  const tasks = state.tasks.map(task => {
-  if(task.fileId && files.some(file=>file.id===task.fileId)) return task;
+  if(task.fileId && fileIds.has(task.fileId)) return task;
   let file = files.find(item=>item.request===task.request&&item.name===task.file);
   if(!file){
    file={id:'file-'+task.id,request:task.request,name:task.file};
-   files.push(file);
+   files.push(file);fileIds.add(file.id);
   }
   return {...task,fileId:file.id};
  });

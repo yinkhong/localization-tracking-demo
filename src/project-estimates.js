@@ -30,6 +30,8 @@ export function requestEstimates(input,files){
   if(!grouped.has(task.request))grouped.set(task.request,[]);
   grouped.get(task.request).push(task);
  }
+ const intakeGaps=new Map();
+ for(const batch of input.intakeBatches??[]){const open=batch.counts.awaiting+batch.counts.held;intakeGaps.set(batch.requestId,(intakeGaps.get(batch.requestId)??0)+open);}
  const fileCounts=new Map();
  for(const file of files)if(!file.archivedAt)fileCounts.set(file.request,(fileCounts.get(file.request)??0)+1);
  return Object.fromEntries(requests.map(request=>{
@@ -57,13 +59,16 @@ export function requestEstimates(input,files){
    const ended=time(task.completedAt??task.sessions?.findLast(session=>session.closedWith==='Completed')?.endedAt);
    return Number.isFinite(ended)?[ended]:[];
   });
-  const blocked=endTimes.some(end=>end==null);
+  const intakeGap=intakeGaps.get(request.id)??0;
+  const blocked=endTimes.some(end=>end==null)||intakeGap>0;
   const forecast=pending.length&&!blocked?Math.max(...endTimes):
-   !pending.length&&items.length&&completedTimes.length===items.length?Math.max(...completedTimes):null;
+   !blocked&&!pending.length&&items.length&&completedTimes.length===items.length?Math.max(...completedTimes):null;
   const taskLate=pending.some(task=>time(task.due)<now||finish.get(task.id)>time(task.due));
-  const risk=forecast==null?'Unscheduled':forecast>time(request.due)?'At risk':taskLate?'Delayed':'On track';
+  const due=time(request.due);
+  const knownMiss=Number.isFinite(due)&&endTimes.some(end=>end!=null&&end>due);
+  const risk=knownMiss||(forecast!=null&&forecast>due)?'At risk':forecast==null||!Number.isFinite(due)?'Unscheduled':taskLate?'Delayed':'On track';
   const reason=!items.length?'Add tasks to the request to estimate completion.':
-   blocked?(noTeamCapacity?'Unassigned work needs a team member qualified for this account.':
+   blocked?(knownMiss?'Known work already runs past the committed due date; other tasks may still be unscheduled.':intakeGap?intakeGap+' intake file(s) are missing or held.':noTeamCapacity?'Unassigned work needs a team member qualified for this account.':
     remainingMissing?'Some open tasks need an effort estimate.':'Some remaining work cannot fit into available shifts or has an unscheduled prerequisite.'):
    forecast==null?'Work is complete. Some completion times are unavailable.':'';
   return [request.id,{effort,missing,known,remainingEffort,remainingMissing,taskCount:items.length,fileCount,unsizedFiles,forecast,risk,provisional,reason}];

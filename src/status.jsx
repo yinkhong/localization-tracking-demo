@@ -1,6 +1,8 @@
 import React, {useId,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {isCancelled} from './productivity-data.js';
+import {statusGroup,finalizingStatusId} from './status-lookup.js';
+export {statusGroup,finalizingStatusId} from './status-lookup.js';
 
 export const groups = ['To-do','In progress','Complete'];
 export const initialStatuses = [
@@ -14,9 +16,6 @@ export const initialStatuses = [
  {id:'Cancelled',label:'Cancelled',group:'Complete'},
 ];
 
-export function statusGroup(statuses,id) {
- return statuses.find(item=>item.id===id)?.group;
-}
 
 
 
@@ -151,6 +150,7 @@ export function parentTaskIds(tasks) {
 }
 
 export function dependencyIds(task,tasks) {
+ if(!task.dependsOn&&!task.parentTask)return [];
  const byId = new Map(tasks.map(item=>[item.id,item]));
  const chain = new Set([task.id]);
  const predecessors = [];
@@ -164,6 +164,7 @@ export function dependencyIds(task,tasks) {
 
 export function incompletePredecessors(task,tasks,statuses) {
  const ids=dependencyIds(task,tasks);
+ if(!ids.length)return [];
  return tasks.filter(item=>ids.includes(item.id)&&statusGroup(statuses,item.status)!=='Complete');
 }
 
@@ -234,10 +235,6 @@ export function resolveTasks(tasks,statuses,timestamp) {
 }
 
 const finalizingStatus={id:'Finalizing',label:'Finalizing',group:'In progress'};
-export const finalizingStatusId=statuses=>(statuses.find(status=>status.id===finalizingStatus.id||status.workflowFinalizing)??statuses.find(
- status=>status.label.toLowerCase()==='finalizing'&&status.group==='In progress',
-))?.id;
-
 const emptyWorkflow={total:0,complete:0,group:'To-do'};
 export function workflowProgress(tasks,statuses){
  const parents=parentTaskIds(tasks);
@@ -262,6 +259,7 @@ function completedRequestWorkflows(state){
   if(file.archivedAt)continue;
   (progress(file.id).group==='Complete'?complete:incomplete).add(file.request);
  }
+ for(const batch of state.intakeBatches??[])if(batch.counts.awaiting||batch.counts.held)incomplete.add(batch.requestId);
  for(const id of incomplete)complete.delete(id);
  return complete;
 }
