@@ -7,11 +7,11 @@
 .ws-demo{padding:9px 13px;background:#f4effd;color:#49377a;font-size:.82rem}.ws-toolbar{padding:9px 13px;display:flex;align-items:end;flex-wrap:wrap;gap:10px}.ws-toolbar>.ws-muted{flex:1 1 225px}
 .ws-toolbar>.ws-field{min-width:155px}.ws-muted{font-size:.79rem;color:var(--ws-muted,#5c566e)}
 .ws-field{display:grid;gap:4px;min-width:0;font-size:.8rem;font-weight:650}.ws-field input,.ws-field select{width:100%;min-width:0;max-width:100%;font-size:.86rem}
-.ws-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:start;gap:10px}
-.ws-widget{grid-column:span 2;min-width:0;overflow:hidden}.ws-widget.ws-wide{grid-column:span 3}.ws-widget.ws-full{grid-column:1/-1}
+.ws-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:stretch;gap:10px}
+.ws-widget{grid-column:span 2;min-width:0;overflow:hidden;display:flex;flex-direction:column}.ws-widget.ws-wide{grid-column:span 3}.ws-widget.ws-full{grid-column:1/-1}
 .ws-widget>header{padding:11px 12px 8px;display:flex;align-items:flex-start;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .ws-widget h3{margin:0 0 3px;font-size:.95rem;overflow-wrap:anywhere}.ws-widget header small{color:var(--ws-muted)}
-.ws-widget>footer{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:8px 11px;border-top:1px solid #f1eef4}
+.ws-widget>footer{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:8px 12px;border-top:1px solid #f1eef4;margin-top:auto}
 .ws-card-actions button,.ws-widget>footer button{font-size:.75rem;padding:5px 6px}.ws-widget>footer .link{font-weight:650}
 .ws-empty{padding:12px;color:#645c76;font-size:.84rem}
 .ws-editor{position:fixed;inset:0 0 0 auto;margin:0;height:100%;height:100dvh;max-height:none;width:min(100%,570px);max-width:100%;border:0;border-left:1px solid #e1dbeb;background:#fbfaff;padding:0;overflow:auto;color:#2d253c;box-shadow:-8px 0 45px #1b102547}
@@ -35,3 +35,7 @@
 @media(max-width:650px){.ws-grid{grid-template-columns:minmax(0,1fr)}.ws-heading{padding:11px}.ws-card-actions button{white-space:normal}.ws-editor form{padding:9px 10px 0}.ws-displays{gap:4px}.ws-rule{grid-template-columns:minmax(0,1fr)}}
 .am-entry-tabs{max-width:100%;flex-wrap:wrap}
 .ws-widget .ws-missing{padding:0 12px 4px}
+
+.ws-widget>.ws-viz-figure,.ws-widget>.ws-viz-table-shell,.ws-widget>.ws-viz-number,.ws-widget>.ws-viz-empty{margin-inline:12px}
+.ws-widget>.ws-viz-footer{padding-inline:12px}
+.ws-widget>.ws-viz-figure .ws-chart-legend{padding-inline:4px}

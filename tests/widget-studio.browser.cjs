@@ -12,6 +12,32 @@ const assert=require('node:assert/strict');
   await page.goto(process.argv[2]||'http://127.0.0.1:8784/');await choose();
   await button('Load sample data').click();
   assert.equal(await studio.locator('.ws-widget').count(),8);
+  const line=studio.getByRole('article',{name:'Monthly file count by account',exact:true});
+  const lineSvg=line.locator('svg.ws-cartesian');
+  async function alignment(width){
+   await page.setViewportSize({width,height:969});
+   if(width>=900){
+    await page.waitForFunction(()=>{const plot=document.querySelector('article[aria-label="Monthly file count by account"] svg');const c=plot?.closest('article');return plot&&c&&plot.viewBox.baseVal.width>c.clientWidth-32;});
+   }
+   const dims=await lineSvg.evaluate(svg=>{
+    const b=svg.getBoundingClientRect(),box=svg.viewBox.baseVal, card=svg.closest('article').getBoundingClientRect();
+    const tick=svg.querySelector('.ws-chart-grid');
+    const from=new DOMPoint(tick.x1.baseVal.value,tick.y1.baseVal.value).matrixTransform(svg.getScreenCTM());
+    const to=new DOMPoint(tick.x2.baseVal.value,tick.y2.baseVal.value).matrixTransform(svg.getScreenCTM());
+    return {card:card.width,physicalWidth:b.width,physicalHeight:b.height,viewWidth:box.width,plotWidth:to.x-from.x,inset:from.x-card.left};
+   });
+   assert(Math.abs(dims.physicalWidth-dims.viewWidth)<2,'SVG uses physical dimensions, so text does not distort');
+   assert(dims.physicalHeight>=200,'plot maintains a useful height');
+   if(width>=900){assert(dims.plotWidth>=dims.card*.80,'wide chart fills its card: '+JSON.stringify(dims));assert(dims.inset<90,'axis is not centered in blank space');}
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'dashboard must not scroll sideways');
+  }
+  await alignment(1634);
+  const firstRow=await studio.locator('.ws-widget').evaluateAll(nodes=>nodes.slice(0,3).map(e=>[e.getBoundingClientRect().top,e.querySelector('footer').getBoundingClientRect().top]));
+  assert.equal(new Set(firstRow.map(x=>x[0])).size,1,'first card row tops align');
+  assert.equal(new Set(firstRow.map(x=>x[1])).size,1,'first card row footers align');
+  await alignment(1280);
+  await alignment(390);
+  await page.setViewportSize({width:1440,height:1000});
   const monthly=studio.getByRole('article',{name:'Requests by account (monthly)',exact:true});
   await button('Filters for Requests by account (monthly)',monthly).click();
   const edit=page.getByRole('dialog',{name:'Widget settings',exact:true});

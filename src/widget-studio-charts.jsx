@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React,{useLayoutEffect,useRef,useState} from 'react';
 import './widget-studio-charts.css';
 
 const PALETTE=['#6476d8','#54a990','#dc9a46','#ad72ca','#df7787','#4e96b7','#8d9c48','#a67759','#7485a7','#b75ca1'];
@@ -124,8 +124,24 @@ function Horizontal({groups,series,groupLabel,formatValue,color,onGroup,referenc
 
 function Cartesian({groups,series,line,groupLabel,seriesLabel,formatValue,color,onGroup,reference,chartLabel,average}){
  const separate=average&&series.length>0;
- const width=Math.max(450,groups.length*75+(groups.length===1?180:60)),height=236;
- const left=66,right=14,top=14,bottom=57,w=width-left-right,h=height-top-bottom;
+ const wrap=useRef(null);
+ const [available,setAvailable]=useState(0);
+ useLayoutEffect(()=>{
+  const node=wrap.current;
+  if(!node)return;
+  const measure=()=>{const next=Math.floor(node.clientWidth);if(next>0)setAvailable(next);};
+  measure();
+  const observer=typeof ResizeObserver==='function'?new ResizeObserver(measure):null;
+  observer?.observe(node);
+  if(!observer)window.addEventListener('resize',measure);
+  return ()=>{observer?.disconnect();if(!observer)window.removeEventListener('resize',measure);};
+ },[]);
+ // Coordinate space and display space use the same dimensions. A compact
+ // card only scrolls when its categories need more room than the card allows.
+ const left=62,right=15,top=14,bottom=56;
+ const slots=groups.length*(separate?Math.max(46,series.length*9):46);
+ const width=Math.max(available||280,left+right+slots),height=230;
+ const w=width-left-right,h=height-top-bottom;
  const lineKeys=series.length?series:[null];
  const read=(group,name)=>name==null?group.value:group.series?.find(s=>String(s.name)===name)?.value;
  const [min,max]=line||separate?chartDomain(groups.flatMap(g=>lineKeys.map(key=>numeric(read(g,key)))),reference):stackDomain(groups,series,reference);
@@ -137,8 +153,8 @@ function Cartesian({groups,series,line,groupLabel,seriesLabel,formatValue,color,
   onClick:()=>onGroup(group.name,group),
   onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onGroup(group.name,group);}}
  });
- return <div className="ws-cartesian-wrap">
-  <svg className="ws-cartesian" style={{width:max>0?Math.max(450,groups.length*64+70):450}} viewBox={'0 0 '+width+' '+height} aria-label={chartLabel} role={onGroup?'group':'img'}>
+ return <div className="ws-cartesian-wrap" ref={wrap}>
+  <svg className="ws-cartesian" width={width} height={height} viewBox={'0 0 '+width+' '+height} aria-label={chartLabel} role={onGroup?'group':'img'}>
    {tickVals.map((v,i)=><g key={i} aria-hidden="true"><line x1={left} y1={y(v)} x2={width-right} y2={y(v)} className="ws-chart-grid"/>
     <text className="ws-chart-axis" x={left-7} y={y(v)+4} textAnchor="end">{prettyValue(formatValue,v)}</text></g>)}
    {min<0&&<line aria-hidden="true" x1={left} y1={y(0)} x2={width-right} y2={y(0)} className="ws-chart-zero"/>}
@@ -154,7 +170,7 @@ function Cartesian({groups,series,line,groupLabel,seriesLabel,formatValue,color,
     return <g key={rawName(g.name)+'-'+i} aria-hidden="true">{chartParts(g,series).map((part,j)=>{
      const start=separate?0:part.value>=0?pos:neg;
      if(!separate){if(part.value>=0)pos+=part.value;else neg+=part.value;}
-     const end=start+part.value,slotWidth=Math.min(54,step*.65),barWidth=separate?slotWidth/parts.length:slotWidth;
+     const end=start+part.value,slotWidth=Math.min(82,step*.62),barWidth=separate?slotWidth/parts.length:slotWidth;
      return !part.value?null:<rect key={part.name??j} x={x(i)-slotWidth/2+(separate?j*barWidth:0)} y={Math.min(y(start),y(end))} width={Math.max(1,barWidth-(separate?1:0))} height={Math.abs(y(start)-y(end))} rx={series.length?0:2}
         fill={color(part.name??g.name,series.length?j:i)}><title>{groupLabel(g.name)}{part.name!=null?' · '+seriesLabel(part.name):''}: {prettyValue(formatValue,part.value)}</title></rect>;
     })}</g>;
@@ -162,8 +178,8 @@ function Cartesian({groups,series,line,groupLabel,seriesLabel,formatValue,color,
    {reference!=null&&<g aria-hidden="true"><line x1={left} y1={y(reference)} x2={width-right} y2={y(reference)} className="ws-chart-reference"/></g>}
    {groups.map((g,i)=><g key={rawName(g.name)+'-'+i} className={onGroup?'ws-svg-group':''} {...(onGroup?useHands(g):{'aria-hidden':true})}>
     {onGroup&&<rect x={x(i)-step/2+2} y={top} width={Math.max(0,step-4)} height={h+21} className="ws-svg-interactive"/>}
-    <text x={x(i)+2} y={top+h+13} textAnchor={groups.length>4?'end':'middle'} transform={groups.length>4?'rotate(-33 '+(x(i)+2)+' '+(top+h+13)+')':undefined} className="ws-chart-axis">
-      {limitLabel(groupLabel(g.name),groups.length>4?19:25)}<title>{groupLabel(g.name)}</title>
+    <text x={x(i)+2} y={top+h+13} textAnchor={step<112?'end':'middle'} transform={step<112?'rotate(-33 '+(x(i)+2)+' '+(top+h+13)+')':undefined} className="ws-chart-axis">
+      {limitLabel(groupLabel(g.name),step<112?17:Math.min(36,Math.floor(step/6.5)))}<title>{groupLabel(g.name)}</title>
     </text>
    </g>)}
   </svg>
