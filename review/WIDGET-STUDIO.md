@@ -9,3 +9,11 @@ The editor previews values before Save. Table widgets have their own columns and
 “Request file count” uses the declared request total where available. “Registered files” counts the distinct file records visible to the profile. To count files based on their own completion dates, choose the Files or Audio Output source rather than summing request counts by request creation date. Missing numeric values do not become zero. Quality reports are not a count of confirmed defects.
 
 Test with `node --test tests/widget-studio-model.test.mjs` and a static build served to `node tests/widget-studio.browser.cjs <url>` (Playwright; optional CHROMIUM executable).
+
+## Edit the dashboard layout
+
+Select **Edit layout** to unlock a widget’s Filters and Settings. Drag its grip and release at the highlighted insertion edge of another widget. **Insert after** creates a new widget immediately after that card; use **Insert at beginning** for the first position. Duplicate inserts a copy directly after the original.
+
+Drag the lower-right corner to change a widget’s width and height. Width snaps to the grid; narrow screens use fewer columns and retain the stored desktop width. In Settings, set a width and optional height directly, or focus the move/resize handle and use its arrow keys. Escape cancels a drag or resize. Select **Done editing** to lock the layout; order and dimensions persist in the browser. Charts use the [D3 Category10 palette](https://d3js.org/d3-scale-chromatic/categorical#schemeCategory10).
+
+Verification: `node --test tests/widget-layout.test.mjs` plus `node tests/widget-layout.browser.cjs <url>` with Playwright. The browser test covers real pointer drag and resize, insertion at a selected position, keyboard movement, locked mode, reload, mobile layout, and Category10 marks.

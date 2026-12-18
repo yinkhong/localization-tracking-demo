@@ -1,6 +1,8 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {DATASETS,makeWidget,widgetRows,evaluateWidget,FILTER_OPS,formatField} from './widget-studio-model';
 import {WidgetVisual} from './widget-studio-charts';
+import {insertWidget,moveWidget,sizeWidget,widgetSpan,widgetHeight,MIN_WIDGET_HEIGHT,MAX_WIDGET_HEIGHT} from './widget-layout';
+import {useWidgetLayoutGestures} from './widget-layout-gestures';
 import {studioExample} from './widget-studio-fixture';
 import {downloadCsv} from './csv';
 import './widget-studio.css';
@@ -8,7 +10,6 @@ import './widget-studio.css';
 const displays={donut:['◉','Donut'],vertical:['▥','Vertical bar'],horizontal:['▤','Horizontal bar'],line:['⌁','Line'],table:['▦','Table'],number:['#','Number']};
 const sorts={'label-asc':'Category A–Z / earliest first','label-desc':'Category Z–A / latest first','value-desc':'Highest value first','value-asc':'Lowest value first'};
 const aggs={count:'Count records',sum:'Sum a property',average:'Average a property'};
-const colors={violet:'Violet',blue:'Blue',green:'Green',amber:'Amber'};
 const filtersNoValue=new Set(['empty','not-empty','this-month','this-year','before-today','today','last-7-days']);
 const sampleSettings=[
  ['active',{title:'Active requests',display:'donut',group:'status',filters:[{field:'phase',op:'is-not',value:'Complete'}]}],
@@ -69,7 +70,7 @@ function WidgetEditor({starting,data,account,zone,now,mode,onCancel,onSave}){
  const switchSource=source=>{
   const old=DATASETS[draft.source]?.label;
   const title=draft.title&&draft.title!==old?draft.title:DATASETS[source].label;
-  setDraft({...makeWidget(source),source,title,id:draft.id,display:draft.display,wide:draft.wide,full:draft.full,color:draft.color});
+  setDraft({...makeWidget(source),source,title,id:draft.id,display:draft.display,wide:draft.wide,full:draft.full,span:draft.span,height:draft.height,color:draft.color});
  };
  const alterFilter=(i,updates)=>{
   change({filters:draft.filters.map((f,j)=>i===j?{...f,...updates}:f)});
@@ -94,6 +95,10 @@ function WidgetEditor({starting,data,account,zone,now,mode,onCancel,onSave}){
    <Select label="Source database" value={draft.source} set={switchSource} options={pairs(DATASETS).map(([key,m])=>[key,m.label])}/>
    <fieldset className="ws-section"><legend>Layout</legend><div className="ws-displays" aria-label="Chart type">
     {pairs(displays).map(([id,[icon,text]])=><button key={id} type="button" aria-pressed={draft.display===id} onClick={()=>change({display:id})}><span aria-hidden="true">{icon}</span>{text}</button>)}
+   </div>
+   <div className="ws-editor-size">
+    <Select label="Widget width" value={String(widgetSpan(draft))} set={span=>change({span:Number(span)})} options={[["2","1/3"],["3","1/2"],["4","2/3"],["5","5/6"],["6","Full width"]]}/>
+    <label className="ws-field">Widget height (px)<input aria-label="Widget height" type="number" min={MIN_WIDGET_HEIGHT} max={MAX_WIDGET_HEIGHT} value={draft.height??''} placeholder="Auto" onChange={e=>change({height:e.target.value===''?null:Number(e.target.value)})}/></label>
    </div></fieldset>
    {chart&&<fieldset className="ws-section"><legend>Category axis</legend>
     <Select label="Group by property" value={draft.group} set={group=>change({group,series:group===draft.series?'':draft.series})} options={fieldPairs(fields,category)} empty="All records"/>
@@ -106,7 +111,7 @@ function WidgetEditor({starting,data,account,zone,now,mode,onCancel,onSave}){
     {chart&&draft.display!=='donut'&&<Select label="Group into series" value={draft.series??''} set={series=>change({series})} options={fieldPairs(fields,(f,id)=>category(f)&&id!==draft.group)} empty="None"/>}
     {chart&&draft.display!=='donut'&&draft.aggregation!=='average'&&<Toggle value={draft.cumulative} set={cumulative=>change({cumulative})}>Cumulative values</Toggle>}
     {chart&&draft.display!=='donut'&&<label className="ws-field">Reference line (optional)<input aria-label="Reference line" inputMode="decimal" type="number" step="any" value={draft.referenceLine??''} onChange={e=>change({referenceLine:e.target.value===''?'':Number(e.target.value)})}/></label>}
-    {chart&&<Select label="Chart color" value={draft.color??'violet'} set={color=>change({color})} options={pairs(colors)}/>}
+    {chart&&<p className="ws-muted">Chart colors: D3 Category10</p>}
    </fieldset>}
    {draft.display==='table'&&<fieldset className="ws-section"><legend>Table properties</legend>
     <div className="ws-column-list">{pairs(fields).map(([id,f])=><Toggle key={id} value={draft.columns.includes(id)} set={on=>change({columns:on?[...draft.columns,id]:draft.columns.filter(x=>x!==id)})}>{f.label}</Toggle>)}</div>
@@ -152,6 +157,8 @@ function StudioForProfile({profile,role,zone='Pacific',now=Date.now(),navigate,d
  const [draft,setDraft]=useState(null);
  const [details,setDetails]=useState(null);
  const [notice,setNotice]=useState('');
+ const gridRef=useRef(null);
+ const addAnchor=useRef(null);
  const minute=Math.floor(now/60000)*60000;
  const fictional=useMemo(()=>example?studioExample(minute):null,[example,minute]);
  const data=useMemo(()=>widgetRows({...dataProps,...fictional,profile,role,zone,now:minute}),[dataProps.requests,dataProps.tasks,dataProps.files,dataProps.defects,dataProps.statuses,dataProps.requestStatuses,dataProps.teamGroups,dataProps.taskTypes,dataProps.estimates,dataProps.blockedTask,fictional,profile,role,zone,minute]);
@@ -161,15 +168,37 @@ function StudioForProfile({profile,role,zone='Pacific',now=Date.now(),navigate,d
   const next={...prefs,...patch};setPrefs(next);
   try{localStorage.setItem(key,JSON.stringify(next));setNotice('Saved for this profile on this browser.');}catch{setNotice('Changes are saved for this visit only.');}
  };
+ const commitOrder=(id,targetId,after)=>{
+  const widgets=moveWidget(prefs.widgets,id,targetId,after);
+  if(widgets!==prefs.widgets)save({widgets});
+ };
+ const commitSize=(id,span,height)=>save({widgets:sizeWidget(prefs.widgets,id,span,height)});
+ const gesture=useWidgetLayoutGestures({editing,gridRef,onMove:commitOrder,onResize:commitSize});
  const saveWidget=item=>{
-  const widgets=item.id?prefs.widgets.map(w=>w.id===item.id?item:w):[...prefs.widgets,{...item,id:crypto.randomUUID()}];
+  const placement=addAnchor.current;addAnchor.current=null;
+  const widgets=item.id?prefs.widgets.map(w=>w.id===item.id?item:w):
+   insertWidget(prefs.widgets,{...item,id:crypto.randomUUID()},placement?.id,placement?.after??true);
   save({widgets});setDraft(null);
  };
  const position=(i,delta)=>{
-  const widgets=[...prefs.widgets],j=i+delta;if(j<0||j>=widgets.length)return;
-  [widgets[i],widgets[j]]=[widgets[j],widgets[i]];save({widgets});
+  const next=prefs.widgets[i+delta],current=prefs.widgets[i];if(!next||!current)return;
+  commitOrder(current.id,next.id,delta>0);
  };
- const configure=(item,mode='full')=>setDraft({item,mode});
+ const configure=(item,mode='full')=>{if(editing){addAnchor.current=null;setDraft({item,mode});}};
+ const add=(id=null,after=true)=>{
+  if(!editing)return;
+  addAnchor.current={id,after};
+  setDraft({item:{...makeWidget('requests'),title:'New widget'}});
+ };
+ const editLayout=()=>{gesture.cancel();setEditing(s=>!s);};
+ function keyResize(e,w,span,height){
+  let nextWidth=span,nextHeight=height;
+  if(e.key==='ArrowLeft')nextWidth--;
+  else if(e.key==='ArrowRight')nextWidth++;
+  else if(e.key==='ArrowUp'||e.key==='ArrowDown')nextHeight=(height??e.currentTarget.closest('article').offsetHeight)+(e.key==='ArrowUp'?-30:30);
+  else return;
+  e.preventDefault();commitSize(w.id,nextWidth,nextHeight);
+ }
  const scope=rows=>account?rows.filter(r=>r.account===account):rows;
  const outcomes=useMemo(()=>prefs.widgets.map(w=>[w,evaluateWidget(w,scope(data[w.source]??[]),{zone,now:minute})]),[prefs.widgets,data,account,zone,minute]);
  const rowView=(widget,result,group,entry)=>{
@@ -188,36 +217,46 @@ function StudioForProfile({profile,role,zone='Pacific',now=Date.now(),navigate,d
  return <section className="ws-studio" aria-label="Widget Studio">
   <header className="ws-heading"><div><span className="ws-eyebrow">Dashboard builder</span><h2>Request metrics</h2><p>Charts and tables are individual widgets. Choose their source, properties and filters.</p></div><div className="ws-actions">
    <button onClick={()=>{setExample(!example);setDetails(null);}} aria-pressed={example}>{example?'Use tracker records':'Load sample data'}</button>
-   <button onClick={()=>setEditing(!editing)} aria-pressed={editing}>{editing?'Done editing':'Edit layout'}</button>
-   <button className="primary" onClick={()=>configure({...makeWidget('requests'),title:'New widget'})}>+ Add widget</button>
+   <button onClick={editLayout} aria-pressed={editing}>{editing?'Done editing':'Edit layout'}</button>
+   {editing&&<button className="primary" onClick={()=>add()}>+ Add widget</button>}
   </div></header>
   {example&&<div className="ws-demo">Fictional examples only. No records from the reference screenshots are included.</div>}
   <div className="ws-toolbar"><Select label="Dashboard account" value={account} set={account=>save({account})} options={available.map(a=>[a,a])} empty="All accounts"/><span className="ws-muted" aria-live="polite">{notice||'The dashboard account filter combines with each widget’s own rules.'}</span>
    {editing&&<button onClick={()=>save({widgets:initial()})}>Load request metrics starter layout</button>}
   </div>
-  <div className="ws-grid">{outcomes.map(([w,result],i)=>{
+  {editing&&<div className="ws-edit-banner"><div><strong>Edit mode</strong><span>Drag a widget by its handle. Use + Insert after or drag the corner to resize. Arrow controls work without dragging.</span></div><button onClick={()=>add(null,false)}>+ Insert at beginning</button></div>}
+  <div className={'ws-grid'+(editing?' ws-grid-editing':'')} ref={gridRef}>{outcomes.map(([w,result],i)=>{
    const fields=DATASETS[w.source].fields;
-   return <article className={'ws-widget'+(w.full?' ws-full':w.wide?' ws-wide':'')} key={w.id} aria-label={w.title}>
-    <header><div><h3>{w.title}</h3><small>{DATASETS[w.source].label} · {displays[w.display][1]}{w.filters?.length?' · '+w.filters.length+' filter'+(w.filters.length===1?'':'s'):''}</small></div>
-     <div className="ws-card-actions">
+   const over=gesture.moving?.overId===w.id&&gesture.moving?.id!==w.id;
+   const effective=gesture.resizing?.id===w.id?gesture.resizing:null;
+   const span=effective?.span??widgetSpan(w),height=effective?.height??widgetHeight(w);
+   return <article className={'ws-widget'+(over?(gesture.moving.after?' ws-drop-after':' ws-drop-before')+(gesture.moving.axis==='y'?' ws-drop-vertical':''):'')+(gesture.moving?.id===w.id?' ws-widget-moving':'')+(height?' ws-widget-sized':'')+(effective?' ws-widget-sizing':'')} key={w.id} aria-label={w.title} data-widget-id={w.id} data-span={span} data-height={height??''} style={{'--ws-span':span,'--ws-tablet-span':span>=4?2:1,...(height?{'--ws-height':height+'px'}:{})}}>
+    <header><div className="ws-widget-title">
+     {editing&&<button type="button" className="ws-grab" aria-label={'Drag '+w.title} title="Drag to move; arrow keys also work" onPointerDown={e=>gesture.startMove(e,w)} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();position(i,['ArrowLeft','ArrowUp'].includes(e.key)?-1:1);}}}><span aria-hidden="true">⠿</span></button>}
+     <div><h3>{w.title}</h3><small>{DATASETS[w.source].label} · {displays[w.display][1]}{w.filters?.length?' · '+w.filters.length+' filter'+(w.filters.length===1?'':'s'):''}</small></div></div>
+     {editing&&<div className="ws-card-actions">
       <button type="button" aria-label={'Filters for '+w.title} onClick={()=>configure(w,'filters')}>Filters</button>
       <button type="button" aria-label={'Settings for '+w.title} onClick={()=>configure(w)}>Settings</button>
-     </div>
+     </div>}
     </header>
+    <div className="ws-widget-body">
     {result.missing>0&&<p className="ws-muted ws-missing">{fmt(result.missing)} missing values excluded</p>}
     <WidgetVisual config={w} result={result} fields={fields} formatValue={n=>metricValue(w,n)} formatCell={(r,id)=>formatField(r[id],fields[id],zone)} onGroup={(group,entry)=>rowView(w,result,group,entry)}
      openRecord={r=>!example&&r.route&&r.target?navigate(r.route,r.target):rowView(w,{rows:[r]})}/>
+    </div>
     <footer>
      <button className="link" onClick={()=>rowView(w,result)}>View {result.rows.length.toLocaleString()} records</button>
      {editing&&<><button aria-label={'Move '+w.title+' earlier'} disabled={!i} onClick={()=>position(i,-1)}>↑</button><button aria-label={'Move '+w.title+' later'} disabled={i===prefs.widgets.length-1} onClick={()=>position(i,1)}>↓</button>
-      <button onClick={()=>save({widgets:prefs.widgets.map(x=>x.id===w.id?{...x,wide:!x.wide||!x.full,full:!!x.wide&&!x.full}:x)})}>{w.full?'Make compact':w.wide?'Make full width':'Make wide'}</button>
-      <button onClick={()=>save({widgets:[...prefs.widgets,{...w,title:w.title+' copy',id:crypto.randomUUID()}]})}>Duplicate</button>
+      <button aria-label={'Insert after '+w.title} onClick={()=>add(w.id)}>+ Insert after</button>
+      <button onClick={()=>save({widgets:insertWidget(prefs.widgets,{...w,title:w.title+' copy',id:crypto.randomUUID()},w.id)})}>Duplicate</button>
       <button onClick={()=>save({widgets:prefs.widgets.filter(x=>x.id!==w.id)})}>Remove</button></>}
      {w.display==='table'&&<button disabled={!result.rows.length} className="link" onClick={()=>downloadCsv('widget-records',w.columns.filter(id=>fields[id]).map(id=>fields[id].label),result.rows.map(row=>w.columns.filter(id=>fields[id]).map(id=>formatField(row[id],fields[id],zone))))}>CSV</button>}
+     {editing&&<button type="button" className="ws-resize" aria-label={'Resize '+w.title} title="Drag to resize; Left/Right changes width, Up/Down changes height" onPointerDown={e=>gesture.startResize(e,w,span)} onKeyDown={e=>keyResize(e,w,span,height)}><span aria-hidden="true">◢</span></button>}
     </footer>
    </article>;
   })}</div>
-  {!prefs.widgets.length&&<p className="ws-empty">Add a widget to start a dashboard.</p>}
+  {gesture.moving&&<span className="ws-drag-preview" aria-hidden="true" style={{left:gesture.moving.x,top:gesture.moving.y}}>{gesture.moving.title}</span>}
+  {!prefs.widgets.length&&<p className="ws-empty">{editing?'Add a widget to start a dashboard.':'Enter Edit layout to add your first widget.'}</p>}
   {draft&&<WidgetEditor starting={draft.item} mode={draft.mode} {...{data,account,zone,now:minute}} onCancel={()=>setDraft(null)} onSave={saveWidget}/>}
   {details&&<RowsDialog {...details} {...{zone,navigate,example}} close={()=>setDetails(null)}/>}
  </section>;

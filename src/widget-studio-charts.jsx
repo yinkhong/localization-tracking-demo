@@ -1,8 +1,8 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import './widget-studio-charts.css';
 
-const PALETTE=['#6476d8','#54a990','#dc9a46','#ad72ca','#df7787','#4e96b7','#8d9c48','#a67759','#7485a7','#b75ca1'];
-const accent={violet:'#7658cf',blue:'#487fc4',green:'#398875',amber:'#ba7723'};
+// D3 scale-chromatic: schemeCategory10 (https://d3js.org/d3-scale-chromatic/categorical).
+const PALETTE=['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#8c564b','#e377c2','#7f7f7f','#bcbd22','#17becf'];
 const numeric=n=>Number.isFinite(Number(n))?Number(n):0;
 const rawName=(name)=>String(name==null||name===''?'Not specified':name);
 const formatDefault=value=>new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(numeric(value));
@@ -196,7 +196,7 @@ export function WidgetVisual({config={},result={},fields={},formatValue=formatDe
  const total=result.total;
  const label=config.title||'Widget chart';
  const series=seriesAll.slice(0,12);
- const color=(key,index=0)=>!series.length&&config.color&&accent[config.color]?accent[config.color]:index===0&&config.color&&accent[config.color]?accent[config.color]:PALETTE[index%PALETTE.length];
+ const color=(_key,index=0)=>PALETTE[index%PALETTE.length];
  const groupLabel=name=>String(formatGroup?.(name,config.group)??rawName(name));
  const seriesLabel=name=>String(formatGroup?.(name,config.series)??rawName(name));
  const visible=groups.slice(0,groupLimit);
