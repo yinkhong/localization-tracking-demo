@@ -21,5 +21,7 @@ the dist folder. You can also upload dist to Cloudflare Pages. Keep the test on 
 
 Publish from the main branch using the /docs folder in Settings > Pages. The
 compiled demo is at docs/index.html. After editing the source, run npm run build
-and replace docs/index.html and docs/assets with the contents of dist. Keep
-docs/.nojekyll and commit the updated deployment files.
+then `node tools/build-pages.mjs` to rebuild the self-contained `docs/index.html`.
+Do not replace the whole `docs` folder: Widget Studio, Manifest Intake and Audio
+Metrics are separate deployable demos. Keep `docs/.nojekyll`.
+See [DESIGN.md](DESIGN.md) for the design comparison, conventions and tests.

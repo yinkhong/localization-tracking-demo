@@ -27,7 +27,10 @@ import {useFloatingTimer} from './floating-timer';
 import {Discussion,DiscussionCount} from './discussion';
 import {NewsFeed} from './news-feed';
 import {acknowledgeNews,newsAccounts,publishNews,sampleNews} from './news-data';
+import {WorkspaceDialog} from './workspace-dialog';
+import {allowedView,defaultView,filterRequests,queuesByView,readRoute,routeHref} from './workspace-route';
 import './style.css';
+import './workspace-design.css';
 
 const groups=[
  ['Workspace',['Overview','My work','Requests','News feed']],
@@ -51,12 +54,36 @@ function load(){
  return bootstrapDefects(bootstrapStatuses(bootstrapWorkflow(bootstrapTimeline({requests:demoRequests,tasks:demoTasks,defects:demoDefects,teamGroups:defaultTeamGroups,zone:'Pacific',active:null},true))));
 }
 function App(){
- const [state,setState]=useState(load),[view,setView]=useState(()=>state.profiles[state.profile].role==='Operator'?'My work':'Overview'),[record,setRecord]=useState(''),[dialog,setDialog]=useState(null),[notice,setNotice]=useState(''),[workflowError,setWorkflowError]=useState(''),[now,setNow]=useState(Date.now()),[mode,setMode]=useState('Table'),[projectTab,setProjectTab]=useState('Tasks'),[fileFocus,setFileFocus]=useState(null);
+ const [state,setState]=useState(load);
+ const initialRoute=useRef(null);
+ if(!initialRoute.current){
+  const preferred=readRoute(location.hash),r=state.profiles[state.profile].role;
+  initialRoute.current=preferred&&allowedView(preferred.view,r,state.timelineAccess?.[r])
+   ?preferred:{view:defaultView(r),record:'',queue:'all'};
+ }
+ const [view,setView]=useState(initialRoute.current.view),[record,setRecord]=useState(initialRoute.current.record),
+ [queue,setQueue]=useState(initialRoute.current.queue),[dialog,setDialog]=useState(null),[notice,setNotice]=useState(''),[workflowError,setWorkflowError]=useState(''),[now,setNow]=useState(Date.now()),[mode,setMode]=useState('Table'),[projectTab,setProjectTab]=useState('Tasks'),[fileFocus,setFileFocus]=useState(null);
  const mobileNavigation=useRef(null);
+ const mainRegion=useRef(null),routeFocus=useRef(false),returnRequestQueue=useRef('all');
+ const [railPinned,setRailPinned]=useState(()=>{try{return localStorage.getItem('tracker-nav-mode-v1')!=='compact';}catch{return true;}});
+ const [railPeek,setRailPeek]=useState(false);
+ const peekTimer=useRef(null);
+ function previewRail(enter){
+  clearTimeout(peekTimer.current);
+  if(!enter){setRailPeek(false);return;}
+  if(!railPinned&&matchMedia('(hover: hover) and (pointer: fine)').matches)
+   peekTimer.current=setTimeout(()=>setRailPeek(true),120);
+ }
+ function toggleRail(){
+  clearTimeout(peekTimer.current);setRailPeek(false);
+  const next=!railPinned;setRailPinned(next);
+  try{localStorage.setItem('tracker-nav-mode-v1',next?'pinned':'compact');}catch{}
+ }
+ useEffect(()=>()=>clearTimeout(peekTimer.current),[]);
  const mobileNavigationClose=useRef(null);
  const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
  useEffect(()=>{
-  const desktop=window.matchMedia('(width > 650px)');
+  const desktop=window.matchMedia('(width > 700px)');
   function closeOnDesktop(event){
    if(event.matches)mobileNavigation.current?.close();
   }
@@ -115,12 +142,49 @@ function App(){
   return()=>clearInterval(id);
  },[activeTimers,view,anyBreak,showSchedule,showForecast]);
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),3200);return()=>clearTimeout(t);},[notice]);
- useEffect(()=>{const close=e=>{if(e.key==='Escape')setDialog(null);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[]);
+ useEffect(()=>{if(dialog?.kind!=='defect')return;
+  const close=e=>{if(e.key==='Escape'&&!e.defaultPrevented)setDialog(null);};
+  window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);
+ },[dialog?.kind]);
  const displayTime={hour:'2-digit',minute:'2-digit',hourCycle:'h23'};
  const historyDate=value=>formatZoned(value,zone,{...displayTime,year:'numeric',month:'short',day:'numeric',second:'2-digit'});
  const date=value=>formatZoned(value,zone,{...displayTime,month:'short',day:'numeric'});
  const short=value=>formatZoned(value,zone,displayTime);
- const navigate=(next,id='')=>{mobileNavigation.current?.close();setDialog(null);setWorkflowError('');setView(next);setRecord(id);setProjectTab('Tasks');setFileFocus(null);window.scrollTo(0,0);};
+ function applyRoute(next,id='',scope='all',focus=true){
+  if(next==='Requests')returnRequestQueue.current=scope;
+  mobileNavigation.current?.close();previewRail(false);setDialog(null);setWorkflowError('');
+  routeFocus.current=focus;setView(next);setRecord(id);setQueue(scope);setProjectTab('Tasks');setFileFocus(null);
+  window.scrollTo(0,0);
+ }
+ function navigate(next,id='',scope='all'){
+  const href=routeHref(next,id,scope);
+  if(location.hash!==href)history.pushState(null,'',href);
+  const same=view===next&&record===id&&queue===scope;
+  applyRoute(next,id,scope,!same);
+  if(same)mainRegion.current?.focus({preventScroll:true});
+ }
+ function chooseQueue(scope){
+  if(scope===queue)return;
+  if(view==='Requests')returnRequestQueue.current=scope;
+  history.pushState(null,'',routeHref(view,record,scope));setQueue(scope);
+ }
+ function routeLink(event,next,id='',scope='all'){
+  if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();navigate(next,id,scope);
+ }
+ useEffect(()=>{
+  function update(){
+   const r=readRoute(location.hash);
+   if(r&&allowedView(r.view,role,canSeeResources)){applyRoute(r.view,r.record,r.queue);}
+   else applyRoute(defaultView(role));
+  }
+  window.addEventListener('popstate',update);
+  window.addEventListener('hashchange',update);
+  return()=>{window.removeEventListener('popstate',update);window.removeEventListener('hashchange',update);};
+ },[role,canSeeResources]);
+ useEffect(()=>{
+  if(routeFocus.current){routeFocus.current=false;mainRegion.current?.focus({preventScroll:true});}
+ },[view,record,queue]);
  useEffect(()=>{
   if(projectTab!=='Files & workflows'||!fileFocus)return;
   const workflow=document.getElementById('workflow-'+fileFocus);
@@ -183,7 +247,15 @@ function App(){
  }:null,clock);
  const dailyBreaks=todayBreaks(breakLogs[profile]??[],now,zone,toInstant);
  const taskBlocked=(task,all=tasks)=>blockedTask(task,all,statuses);
- const stats=[['Open requests',requests.filter(r=>statusGroup(requestStatuses,r.status)!=='Complete').length,'Across all sample accounts'],['At risk',requests.filter(r=>estimates[r.id]?.risk==='At risk').length,'Needs PM attention'],['Ready to assign',tasks.filter(t=>!parents.has(t.id)&&phase(t.status)==='To-do'&&!taskBlocked(t)&&!t.person).length,'Unassigned operations'],['Defects in review',defects.filter(d=>d.status!=='Closed').length,'Awaiting a decision']];
+ const requestQueue=key=>filterRequests(requests,key,id=>statusGroup(requestStatuses,id),id=>estimates[id]?.risk);
+ const readyTasks=tasks.filter(t=>!parents.has(t.id)&&phase(t.status)==='To-do'&&!taskBlocked(t));
+ const openDefects=defects.filter(d=>d.status!=='Closed');
+ const stats=[
+  ['Open requests',requestQueue('open').length,'Requests not completed','Requests','open','neutral','file'],
+  ['At risk',requestQueue('at-risk').length,'Forecast beyond due','Requests','at-risk','risk','warning'],
+  ['Ready to assign',readyTasks.filter(t=>!t.person).length,'Unassigned task operations','Planning','unassigned','ready','user-round-plus'],
+  ['Open defect reports',openDefects.length,'Reports not yet closed','Defects','open','review','list-checks'],
+ ];
  const editable=t=>canManage||t?.person===profile;
  function moveTask(file,source,target,placement,confirmed=false){
   if(!canManage)return;
@@ -486,7 +558,20 @@ function App(){
   });
   setNotice('Break recorded');
  }
- const riskSummary = requests.filter(r=>estimates[r.id]?.risk==='At risk');
+ const riskSummary=requestQueue('at-risk').toSorted((a,b)=>(Date.parse(a.due)||Infinity)-(Date.parse(b.due)||Infinity));
+ function queueBar(count,unit){
+  const choices=queuesByView[view];
+  return <div className="queue-toolbar">
+   <nav className="queue-nav" aria-label={view+' view'}>{choices.map(([key,label])=>
+    <a key={key} className="queue-chip" aria-current={queue===key?'page':undefined} href={routeHref(view,'',key)}
+     onClick={event=>{
+      if(event.button===0&&!event.defaultPrevented&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){
+       event.preventDefault();chooseQueue(key);
+      }
+     }}>{label}</a>)}</nav>
+   <span className="queue-count" role="status">{count.toLocaleString()} {unit}{count===1?'':'s'}</span>
+  </div>;
+ }
  const tabs = (values,selected,onSelect) => <div className="segments">{values.map(v=><button key={v} aria-pressed={selected===v} className={selected===v?'selected':''} onClick={()=>onSelect(v)}>{v}</button>)}</div>;
  function taskAction(t){
   if(active?.id===t.id)return <button onClick={()=>stop()}>Pause</button>;
@@ -509,7 +594,9 @@ function App(){
     people,canManage,editable,changeTask,taskAction,statusBadge,statuses,date,zone,localValue,toInstant,addSubtask,canAddSubtask,suggestOperator}}/>;
  }
  function requestTable(items){
-  return <div className="table-wrap"><FilterTable exportName={view==='Overview'?'recent-requests':'requests'}><thead><tr><th>Request</th><th>Account</th><th>Due</th><th>Forecast</th><th>Status</th><th>Delivery risk</th></tr></thead><tbody>{items.map(r=><tr key={r.id}><td><button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><DiscussionCount count={discussionCount('request',r.id)}/><small>{r.id} · {estimates[r.id]?.fileCount??0} created / {r.files} planned</small></td><td>{accountLabel(r.account)}</td><td data-sort-value={r.due?Date.parse(r.due):undefined}>{date(r.due)}</td><td data-sort-value={estimates[r.id]?.forecast}>{date(estimates[r.id]?.forecast)}{estimates[r.id]?.provisional&&estimates[r.id].forecast!=null&&<small>Provisional</small>}</td><td>{statusBadge(r.status,requestStatuses)}</td><td>{badge(estimates[r.id]?.risk??'Unscheduled')}</td></tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No matching requests.</div>}</div>;
+  if(!items.length)return <div className="queue-empty"><strong>No matching requests</strong><p>{queue==='at-risk'?'No open requests are forecast to miss their due date.':'There are no requests in this view.'}</p>
+   {queue!=='all'&&<button type="button" onClick={()=>{chooseQueue('all');requestAnimationFrame(()=>document.querySelector('.queue-chip[aria-current=page]')?.focus());}}>Show all requests</button>}</div>;
+  return <div className="table-wrap"><FilterTable exportName={view==='Overview'?'recent-requests':'requests'}><thead><tr><th>Request</th><th>Account</th><th>Due</th><th>Forecast</th><th>Status</th><th>Delivery risk</th></tr></thead><tbody>{items.map(r=><tr key={r.id}><td><a className="link record" href={routeHref('Request',r.id)} onClick={event=>routeLink(event,'Request',r.id)}>{r.title}</a><DiscussionCount count={discussionCount('request',r.id)}/><small>{r.id} · {estimates[r.id]?.fileCount??0} created / {r.files} planned</small></td><td>{accountLabel(r.account)}</td><td data-sort-value={r.due?Date.parse(r.due):undefined}>{date(r.due)}</td><td data-sort-value={estimates[r.id]?.forecast}>{date(estimates[r.id]?.forecast)}{estimates[r.id]?.provisional&&estimates[r.id].forecast!=null&&<small>Provisional</small>}</td><td>{statusBadge(r.status,requestStatuses)}</td><td>{badge(estimates[r.id]?.risk??'Unscheduled')}</td></tr>)}</tbody></FilterTable></div>;
  }
  function taskTable(items){
   return <div className="table-wrap"><FilterTable exportName={view==='Planning'?'team-dispatch':'tasks'}><thead><tr><th>File / operation</th><th>Assignee</th><th>Due</th><th title="Estimated effort">Est.</th><th title="Recorded work time">Recorded</th><th>Status</th><th>Action</th></tr></thead><tbody>{items.map(t=>{const e=estimate(requestOf(t.request)?.account,t.type,t.pages);return <tr key={t.id}><td><button className="link record" onClick={()=>navigate('Task',t.id)}>{t.file}</button><DiscussionCount count={discussionCount('task',t.id)}/><small>{t.parentTask?'Subtask · ':''}{typeLabel(t.type)} · {t.id}</small></td><td>{parents.has(t.id)?'Subtasks only':canManage&&view==='Planning'?
@@ -527,9 +614,8 @@ function App(){
    <td>{badge(d.severity)}</td><td>{badge(d.status)}</td>
   </tr>)}</tbody></FilterTable>{!items.length&&<div className="empty">No findings to show.</div>}</div>;
  }
- const canNavigate=name=>name==='Productivity'?role==='Manager':
-  canManage||['Requests','My work','Defects','News feed'].includes(name)||canSeeResources&&name==='Planning';
- const heading={'News feed':['News feed','Find and revisit updates for your accounts.'],Productivity:['Team productivity','Review completed tasks, scheduled work, and shift utilization.'],Profile:[profile+'’s profile','Review recorded work sessions in your selected time zone.'],Teams:['Team organization','View team leads, subteams, and operator assignments.'],Reporting:['Reporting','Review request and task records saved in this workspace.'],Admin:['Admin console','Manage demo role permissions.'],Overview:['Delivery overview','Monitor commitments, available work, and quality in one place.'],Requests:['Requests','Manage project intake, effort estimates, and delivery commitments.'],Planning:['Team dispatch','Review ready work and choose an available operator.'],'My work':['My work','Review your assignments and record active work.'],Defects:['Escalations & defects','Review findings and trace them to the affected work.'],Request:[req?.title,req?.id+' · '+accountLabel(req?.account)],Task:[task?.file,task?.id+' · '+typeLabel(task?.type)],Defect:[defect?.title,defect?.id+' · Defect report']}[view];
+ const canNavigate=name=>allowedView(name,role,canSeeResources);
+ const heading={'News feed':['News feed','Find and revisit updates for your accounts.'],Productivity:['Team productivity','Review completed tasks, scheduled work, and shift utilization.'],Profile:[profile+'’s profile','Review recorded work sessions in your selected time zone.'],Teams:['Team organization','View team leads, subteams, and operator assignments.'],Reporting:['Reporting','Review request and task records saved in this workspace.'],Admin:['Admin console','Manage demo role permissions.'],Overview:['Delivery overview','Monitor commitments, available work, and quality in one place.'],Requests:['Requests','Manage project intake, effort estimates, and delivery commitments.'],Planning:['Team dispatch','Review ready work and choose an available operator.'],'My work':['My work','Review your assignments and record active work.'],Defects:['Escalations & defects','Review findings and trace them to the affected work.'],Request:req?[req.title,req.id+' · '+accountLabel(req.account)]:['Request unavailable','This request is not saved in this browser.'],Task:task?[task.file,task.id+' · '+typeLabel(task.type)]:['Task unavailable','This task is not saved in this browser.'],Defect:defect?[defect.title,defect.id+' · Defect report']:['Report unavailable','This report is not saved in this browser.']}[view];
  const visibleNewsAccounts=newsAccounts(state,accounts);
  const discussionCount=(kind,id)=>state.discussions?.[kind+':'+id]?.length??0;
  const mentionUsers=Object.entries(profiles).filter(([,person])=>person.active!==false&&person.disabled!==true).map(([name])=>name).sort();
@@ -576,7 +662,7 @@ function App(){
  }
  if((!relatedRequest&&view!=='Overview')||view==='Defect')trail.push([view,view,record]);
  const brand=<div className="brand"><span className="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 6h14M5 12h9M5 18h5"/><circle cx="18" cy="17" r="2.5"/></svg></span>
-  <span>Production<small>Localization tracker</small></span></div>;
+  <span className="brand-label">Production<small>Localization tracker</small></span></div>;
  const navigation=<>
  <nav className="workspace-nav" aria-label="Main navigation">{groups.map(([label,items])=>{
   const visible=items.filter(canNavigate);
@@ -585,17 +671,31 @@ function App(){
    <p className="workspace-nav-label">{label}</p>
    {visible.map(name=>{
     const active=view===name||view==='Request'&&name==='Requests'||view==='Task'&&name===(role==='Operator'?'My work':'Requests')||view==='Defect'&&name==='Defects';
-    return <button key={name} className={active?'current':undefined} aria-current={active?'page':undefined} onClick={()=>navigate(name)}>
-     <Icon name={navIcons[name]}/>{name}
-    </button>;
+    return <a key={name} className={'workspace-dest'+(active?' current':'')} aria-label={name}
+     aria-current={active?'page':undefined} href={routeHref(name)} onClick={event=>routeLink(event,name)}>
+     <Icon name={navIcons[name]}/><span className="destination-label">{name}</span>
+    </a>;
    })}
   </div>;
- })}</nav>
- <div className="sidebar-bottom">{role==='Manager'&&<button className="sidebar-link" aria-current={view==='Admin'?'page':undefined} onClick={()=>navigate('Admin')}>Admin console</button>}
- <button className="account" aria-current={view==='Profile'?'page':undefined} onClick={()=>navigate('Profile')} aria-label={'Open '+profile+'’s profile'}><span className="avatar">{profile[0]}</span><span><strong>{profile}</strong><small>{role} · Demo</small></span></button></div>
+ })}
+ {canManage&&<div className="workspace-nav-group demo-tools-nav">
+  <p className="workspace-nav-label">Demo tools</p>
+  {[['Widget Studio','./widget-studio/','bar-chart'],['Manifest intake','./manifest-intake/','file'],['Audio metrics','./audio-manager/','chart-no-axes-gantt']].map(([label,href,icon])=>
+   <a className="workspace-dest" aria-label={label} href={href} key={href}><Icon name={icon}/><span className="destination-label">{label}</span></a>)}
+ </div>}</nav>
+ <div className="sidebar-bottom">{role==='Manager'&&<a className="workspace-dest" aria-label="Admin console" aria-current={view==='Admin'?'page':undefined} href={routeHref('Admin')} onClick={event=>routeLink(event,'Admin')}><Icon name="list-checks"/><span className="destination-label">Admin console</span></a>}
+ <a className="workspace-dest workspace-profile" aria-current={view==='Profile'?'page':undefined} href={routeHref('Profile')} onClick={event=>routeLink(event,'Profile')} aria-label={'Open '+profile+'’s profile'}><span className="avatar">{profile[0]}</span><span className="destination-label"><strong>{profile}</strong><small>{role} · Demo</small></span></a></div>
  </>;
- return <div className="app">
- <aside className="sidebar">{brand}{navigation}</aside>
+ return <div className={'app tracker-shell'+(railPinned?'':' tracker-compact')}>
+ <a href="#workspace-main" className="skip-to-content" onClick={event=>{event.preventDefault();mainRegion.current?.focus();}}>Skip to workspace content</a>
+ <aside className="desktop-nav-slot" aria-label="Workspace sidebar" onMouseEnter={()=>previewRail(true)} onMouseLeave={()=>previewRail(false)}
+  onKeyDown={event=>{if(event.key==='Escape'&&railPeek){event.preventDefault();previewRail(false);}}}>
+  <div className="sidebar desktop-sidebar" data-peek={railPeek?'true':undefined}>
+   <div className="desktop-brand">{brand}<button type="button" className="rail-toggle" aria-controls="desktop-workspace-navigation" aria-pressed={railPinned}
+    aria-label={railPinned?'Collapse navigation':'Pin expanded navigation'} title={railPinned?'Collapse navigation':'Pin expanded navigation'} onClick={toggleRail}><Icon name={railPinned?'chevron-left':'menu'} size={19}/></button></div>
+   <div id="desktop-workspace-navigation" className="desktop-workspace-navigation">{navigation}</div>
+  </div>
+ </aside>
  <div className="mobile-navigation-bar">
   {brand}
   <button type="button" className="mobile-navigation-toggle" aria-controls="mobile-navigation"
@@ -622,19 +722,19 @@ function App(){
  <div className="body">
  <header className="top"><nav className="crumb" aria-label="Breadcrumb"><ol>{trail.map(([label,page,id],index)=>
   <li key={page+id}>{index===trail.length-1?<span aria-current="page">{label}</span>:
-   <button type="button" className="link" onClick={()=>navigate(page,id)}>{label}</button>}</li>)}</ol></nav><div className="controls"><span className="demo-tag">Sample data</span><label>Profile <select value={profile} onChange={e=>{
+   <button type="button" className="link" onClick={()=>navigate(page,id)}>{label}</button>}</li>)}</ol></nav><div className="controls"><span className="demo-tag">Sample data</span><label>Profile <select aria-label="Profile" value={profile} onChange={e=>{
  const name=e.target.value;setDialog(null);setState(s=>({...s,profile:name}));
  navigate(profiles[name].role==='Operator'?'My work':'Overview');
  }}>{Object.keys(demoProfiles).map(name=><option key={name}>{name}</option>)}</select></label>
- <label>Role <select value={role} onChange={e=>{const r=e.target.value;setDialog(null);changeProfilePreference({role:r});navigate(r==='Operator'?'My work':'Overview');}}>{timelineRoles.map(x=><option key={x}>{x}</option>)}</select></label><label>Time zone <select value={zone} onChange={e=>changeProfilePreference({zone:e.target.value})}>{Object.keys(zones).map(z=><option key={z} value={z}>{zoneCode(z,now)}</option>)}</select></label></div></header>
- <main>
+ <label>Role <select aria-label="Role" value={role} onChange={e=>{const r=e.target.value;setDialog(null);changeProfilePreference({role:r});navigate(r==='Operator'?'My work':'Overview');}}>{timelineRoles.map(x=><option key={x}>{x}</option>)}</select></label><label>Time zone <select aria-label="Time zone" value={zone} onChange={e=>changeProfilePreference({zone:e.target.value})}>{Object.keys(zones).map(z=><option key={z} value={z}>{zoneCode(z,now)}</option>)}</select></label></div></header>
+ <main id="workspace-main" ref={mainRegion} tabIndex={-1}>
  {dialog?.kind==='defect'?<>
   <div className="heading"><div><h1>{dialog.existing?'Edit RCA report':'New RCA report'}</h1></div></div>
   <DefectForm key={dialog.existing?.id||'new'} requests={requests} tasks={tasks} config={dialog}
    save={saveDefect} {...{reviewers,canReview,typeLabel,accountLabel,teamGroups}} cancel={()=>setDialog(null)}/>
  </>:<>
- {['Request','Task','Defect'].includes(view)&&<button className="link back" onClick={()=>navigate(view==='Request'?'Requests':view==='Task'?(task?.parentTask?'Task':role==='Operator'?'My work':'Request'):'Defects',task?.parentTask||task?.request)}>‹ Back</button>}
- <div className="heading"><div><h1>{heading?.[0]}</h1>
+ {['Request','Task','Defect'].includes(view)&&<button className="link back" onClick={()=>navigate(view==='Request'?'Requests':view==='Task'?(task?.parentTask?'Task':role==='Operator'?'My work':'Request'):'Defects',task?.parentTask||task?.request,view==='Request'?returnRequestQueue.current:'all')}>‹ Back</button>}
+ <div className="heading"><div>{view==='Overview'&&<span className="workspace-kicker">Production dashboard</span>}<h1>{heading?.[0]}</h1>
  {view==='Request'&&req&&<div className="request-heading-status">
   <div><small>Request status</small>{canManage?<StatusPicker label="Request status"
    statuses={requestStatuses} value={req.status}
@@ -659,36 +759,38 @@ function App(){
  {view==='My work'&&<NewsFeed key={profile+'-landing'} {...newsProps} landing openArchive={()=>navigate('News feed')}/>}
  {view==='News feed'&&<NewsFeed key={profile+'-archive'} {...newsProps}/>}
  {view==='Overview'&&<>
- <div className="panel-header overview-export">
-  <button type="button" onClick={()=>downloadCsv('delivery-overview',['Metric','Count'],stats.map(([label,value])=>[label,value]))}>Export delivery summary CSV</button>
+ <section className="delivery-summary" aria-labelledby="delivery-summary-title">
+ <div className="summary-bar"><h2 id="delivery-summary-title">Queue snapshot</h2>
+  <button type="button" className="summary-export" onClick={()=>downloadCsv('delivery-overview',['Metric','Count'],stats.map(([label,value])=>[label,value]))}>Export summary CSV</button>
  </div>
- <div className="metrics" aria-label="Delivery summary">{stats.map(([label,value,detail],index)=>
-  <button type="button" className="metric" key={label} onClick={()=>navigate(['Requests','Requests','Planning','Defects'][index])}>
-   <span className="metric-top">{label}</span><strong>{value}</strong><small>{detail}</small>
-  </button>
- )}</div>
+ <div className="metrics queue-metrics">{stats.map(([label,value,detail,target,scope,tone,icon])=>
+  <a className={'metric queue-metric metric-'+tone} key={label} href={routeHref(target,'',scope)} onClick={event=>routeLink(event,target,'',scope)}>
+   <span className="metric-top"><span className="metric-symbol"><Icon name={icon}/></span>{label}</span><strong>{value.toLocaleString()}</strong><small>{detail}</small>
+   <span className="metric-arrow" aria-hidden="true">↗</span>
+  </a>
+ )}</div></section>
  <div className="overview-grid overview-priority">
-  <section className="panel attention"><div className="panel-header"><h2>Needs attention</h2></div>
-   {riskSummary.map(r=><div className="attention-item" key={r.id}><div>
+  <section className="panel attention"><div className="panel-header"><h2>Needs attention</h2>{riskSummary.length>0&&<a className="link" href={routeHref('Requests','','at-risk')} onClick={e=>routeLink(e,'Requests','','at-risk')}>View risk queue</a>}</div>
+   {riskSummary.slice(0,4).map(r=><div className="attention-item" key={r.id}><div>
     <button className="link record" onClick={()=>navigate('Request',r.id)}>{r.title}</button><DiscussionCount count={discussionCount('request',r.id)}/>
     <small>{r.id} · Due {date(r.due)}</small>
    </div>{badge('At risk')}</div>)}
-   {stats[2][1]>0&&<div className="attention-item"><div><button className="link record" onClick={()=>navigate('Planning')}>Unassigned work</button>
+   {stats[2][1]>0&&<div className="attention-item"><div><button className="link record" onClick={()=>navigate('Planning','','unassigned')}>Unassigned work</button>
     <small>{stats[2][1]} ready to assign</small></div>{badge('Ready')}</div>}
-   {stats[3][1]>0&&<div className="attention-item"><div><button className="link record" onClick={()=>navigate('Defects')}>Defect review queue</button>
-    <small>{stats[3][1]} open findings</small></div>{badge('Under review')}</div>}
+   {stats[3][1]>0&&<div className="attention-item"><div><button className="link record" onClick={()=>navigate('Defects','','open')}>Defect review queue</button>
+    <small>{stats[3][1]} open reports</small></div>{badge('Open')}</div>}
    {!riskSummary.length&&!stats[2][1]&&!stats[3][1]&&<p className="empty">No items need attention.</p>}
   </section>
   <NewsFeed key={profile+'-landing'} {...newsProps} landing openArchive={()=>navigate('News feed')}/>
  </div>
  <section className="panel"><div className="panel-header"><h2>Recent requests</h2><button onClick={()=>navigate('Requests')}>View all requests</button></div>{requestTable(requests.slice(0,4))}</section>
- <section className="panel chart overview-quality"><div className="panel-header"><div><h2>Quality trend</h2><p>Confirmed defects per 100 inspected pages</p></div><button type="button" onClick={()=>downloadCsv('sample-quality-trend',['Week','Sample defects per 100 inspected pages'],
-  [1.2,.9,.7,.6].map((value,index)=>[index+1,value]))}>Export CSV</button></div><div className="bars" aria-label="Example quality trend: 1.2, 0.9, 0.7, 0.6"><div className="chart-grid"/>{[1.2,.9,.7,.6].map((v,i)=><div className="bar-column" key={i}><div style={{height:(v/1.2)*86+'%'}} className="chart-bar"><span>{v.toFixed(1)}</span></div><small>Week {i+1}</small></div>)}</div></section></>}
+ <section className="panel chart overview-quality"><div className="panel-header"><div><h2>Quality trend</h2><p>Sample data · defects per 100 inspected pages</p></div><button type="button" onClick={()=>downloadCsv('sample-quality-trend',['Week','Sample defects per 100 inspected pages'],
+  [1.2,.9,.7,.6].map((value,index)=>[index+1,value]))}>Export CSV</button></div><div className="bars" role="img" aria-label="Sample defects per 100 inspected pages. Weeks one through four: 1.2, 0.9, 0.7, 0.6."><div className="chart-grid"/>{[1.2,.9,.7,.6].map((v,i)=><div className="bar-column" key={i}><div style={{height:(v/1.2)*86+'%'}} className="chart-bar"><span>{v.toFixed(1)}</span></div><small>Week {i+1}</small></div>)}</div></section></>}
 
  {view==='Productivity'&&role==='Manager'&&<Productivity workPlan={workPlan} tasks={allTasks} shifts={{...shiftDefaults,...shifts}} {...{timers,statuses,now,teamGroups,profiles,zone,toInstant,navigate,typeLabel,archivedFiles,timeOff,breakPlans,breakLogs,activeBreaks}}/>}
  {view==='Reporting'&&canManage&&<Reporting {...{discussionCount}} taskStatuses={statuses} requests={requests.map(request=>({...request,initialMinutes:estimates[request.id]?.missing?null:estimates[request.id]?.effort}))} {...{tasks,requestStatuses,taskTypes,people,typeLabel,date,zone,navigate,teamGroups,accountLabel}}/>}
  {(view==='Reporting'&&canManage||view==='Overview'&&role==='Manager')&&<DefectPerformance records={defects} profiles={profiles} groups={teamGroups} {...{accountLabel,zone}}/>}
- {view==='Requests'&&<section className="panel">{requestTable(requests)}</section>}
+ {view==='Requests'&&(()=>{const items=requestQueue(queue);return <section className="panel queue-panel">{queueBar(items.length,'request')}{requestTable(items)}</section>;})()}
  {view==='Request'&&req&&<><section className="panel summary"><div><small>Account</small>{canManage?<AccountPicker
   value={req.account} accounts={accounts} editor={accountEditor} onChange={account=>{
    if(account===req.account)return;
@@ -718,7 +820,7 @@ function App(){
  {canSeeResources&&<div className="planning-tabs">{tabs(['Dispatch','Team resources'],projectTab==='Team resources'?'Team resources':'Dispatch',setProjectTab)}</div>}
  {projectTab==='Team resources'&&canSeeResources ?
   <ResourceTimeline workPlan={workPlan} active={timers} {...{tasks,now,zone,date,navigate,toInstant,statuses,typeLabel}} groups={teamGroups}/> :
-  <section className="panel">{taskTable(tasks.filter(t=>!parents.has(t.id)&&phase(t.status)==='To-do'&&!taskBlocked(t)))}</section>}
+  (()=>{const items=queue==='unassigned'?readyTasks.filter(t=>!t.person):readyTasks;return <section className="panel queue-panel">{queueBar(items.length,'task')}{taskTable(items)}</section>;})()}
  </>}
  {view==='Planning'&&!canManage&&canSeeResources&&<ResourceTimeline workPlan={workPlan} active={timers} {...{tasks,now,zone,date,navigate,toInstant,statuses,typeLabel}} groups={teamGroups}/>}
  {view==='Profile'&&<>
@@ -805,7 +907,7 @@ function App(){
   onClick={()=>addSubtask(workflowFiles.find(file=>file.id===task.fileId),task)}/>}</div>
   {fileWorkflows(workflowFiles.filter(file=>file.id===task.fileId),requestOf(task.request),task.id)}</section>}
  <section className="panel"><div className="panel-header"><h2>Related defects</h2><button onClick={()=>setDialog({kind:'defect',request:task.request,task:task.id})}>New report</button></div>{defectTable(defects.filter(d=>d.task===task.id||d.relatedTasks?.includes(task.id)))}</section></>}
- {view==='Defects'&&<section className="panel">{defectTable(defects)}</section>}
+ {view==='Defects'&&(()=>{const items=queue==='open'?openDefects:defects;return <section className="panel queue-panel">{queueBar(items.length,'report')}{defectTable(items)}</section>;})()}
  {view==='Defect'&&defect&&<>
   <section className="panel rca-record">
    <div className="panel-header"><div>{badge(defect.severity)} {defectLocked&&<span className="badge gray">Locked</span>}</div>
@@ -853,7 +955,7 @@ function App(){
  </main><footer>Production Workspace <span>Prototype · Changes stay in this browser</span></footer>
  </div>
  {notice&&<div className="toast" role="status">{notice}</div>}
- {dialog&&dialog.kind!=='defect'&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setDialog(null);}}><div className={'modal '+(dialog.kind==='rank'?'wide':'')} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+ {dialog&&dialog.kind!=='defect'&&<WorkspaceDialog wide={dialog.kind==='rank'} close={()=>setDialog(null)}>
  <div className="dialog-head"><h2 id="dialog-title">{{request:'New request','edit-request':'Edit request',rank:'Ranked operator suggestions',timer:'Another timer is running',newfile:'Add file',renamefile:'Rename file',deletefile:'Delete file','confirm-due':'Update subtask due dates?','bulk-edit':'Set '+bulkWorkflowFields[dialog.field]+' for selected tasks','delete-tasks':tasksToDelete.length===1?'Delete task?':'Delete selected tasks?','confirm-task-move':'Change task type and move?',newtask:dialog.parent?'Add subtask':'Add file task'}[dialog.kind]}</h2><button aria-label="Close dialog" onClick={()=>setDialog(null)}><Icon name="x"/></button></div>
  {dialog.kind==='edit-request'&&req?.id===dialog.id&&canEditRequest(role)&&<EditRequestForm key={req.id+':'+zone} request={req} zone={zone} save={fields=>{
   commit('Edited request',(current,timestamp)=>{
@@ -967,7 +1069,7 @@ function App(){
  {dialog.kind==='timer'&&<><p>Pause or complete <strong>{activeTask?.file}</strong> before starting {dialog.target.file}.</p><div className="actions"><button onClick={()=>setDialog(null)}>Cancel</button><button className="primary" onClick={()=>stop()}>Pause current timer</button></div></>}
  {dialog.kind==='rank'&&(()=>{const t=dialog.task,account=requestOf(t.request)?.account,e=estimate(account,t.type,t.pages);return <><p>{t.file} · {accountLabel(account)} · {formatMinutes(e.minutes)} · Due {date(t.due)}</p><div className="table-wrap"><FilterTable><thead><tr><th>Operator</th><th>Account training</th><th>Free before due</th><th>Earliest start</th><th>Due fit</th><th></th></tr></thead><tbody>{operatorRanking(account,t.due,e.minutes,profiles).map(p=><tr key={p.name}><td>{p.name}</td><td>{badge(p.trained?'Trained':'Untrained')}</td><td>{formatMinutes(p.free)}</td><td data-sort-value={p.free>0?Date.parse(p.start):undefined}>{p.free>0?short(p.start):'—'}</td><td>{badge(p.fits==null?'Unknown':p.fits?'Fits':'Does not fit')}</td><td><button onClick={()=>{changeTask(t.id,{person:p.name});setDialog(null);setNotice('Assigned to '+p.name);}}><Icon name="user-round-plus"/> Assign</button></td></tr>)}</tbody></FilterTable></div><p className="note">Sample calendars rank by account training, then free time before due, then earliest start.</p></>;})()}
 
- </div></div>}
+ </WorkspaceDialog>}
  </div>;
 }
 
